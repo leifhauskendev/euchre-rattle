@@ -12,9 +12,9 @@ This is step 1 of a larger plan:
 3. **Hidden hands**: average over every deal that fits what a player can see, to rate bids and
    plays, and prove the engine computes exactly that average.
 
-> **Status: not yet checked.** The code, contracts and proofs are written, but no build has
-> checked them yet. Rattle's toolchain needs a 64-bit x86 Linux machine with about 32 GiB of
-> memory to build. Expect a few rounds of fixing proofs on the first build.
+> **Status: step 1 is proved.** `bazel build //:pfeffer` succeeds: every function meets its
+> contract and every theorem below checks, with no axioms. Rattle itself is a research preview
+> with known holes, so read this as "proved, if Rattle and AnTT are sound".
 
 ## Play it
 
