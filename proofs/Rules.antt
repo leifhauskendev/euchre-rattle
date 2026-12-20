@@ -3,6 +3,7 @@
 
 from RattleGenerated.Prelude use
     Bool, List, None, Some, cond, eqb, false, max, not, refl, true, ℕ, ◌||◌, ◌≡◌, ◌≤◌
+from std.Path use subst
 from Rattle.pfeffer.types use Card, Clubs, Diamonds, Hearts, Jack, Spades, Suit
 from Rattle.pfeffer.specs use
     any_follows, best_of, effective, follows, legal, partner, power, step_best
@@ -64,12 +65,13 @@ pub must_follow :
     → any_follows trump l hand ≡ true
     → legal trump hand c (Some l) ≡ true
     → follows trump l c ≡ true
-must_follow trump l _ c h ok = elim_or_false (follows trump l c) (rw h ok)
+must_follow trump l hand c h ok =
+    elim_or_false (follows trump l c) (subst (λ x. (follows trump l c || not x) ≡ true) h ok)
 
 -- ---- The winner of a trick
 
 -- The power of the card at a position, given the four in play order.
-power_at : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+abbrev pub power_at : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
 power_at p0 p1 p2 p3 i = cond (eqb i 0) p0 (cond (eqb i 1) p1 (cond (eqb i 2) p2 p3))
 
 -- The card that wins is at least as strong as each card in the trick.
