@@ -7,7 +7,7 @@ from Rattle.pfeffer.specs use allowed, child_value, ours, scan
 from Rattle.pfeffer.crate.proofs.Solver use
     clamp_ge, clamp_id, clamp_le, clamp_lower, clamp_raise, clamp_shift, clamp_top, clamp_zero, reward_le,
     scan_step, value_le, value_step
-from RattleGenerated.Prelude use cond, ◌<◌, ◌^◌
+from RattleGenerated.Prelude use cond, inl, inr, ◌<◌, ◌^◌
 from native.Bits use two-pow-lt-two-pow
 
 -- Facts about the rules themselves, apart from any code.
