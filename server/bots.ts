@@ -278,11 +278,13 @@ const expected = (bid: Bid, team: Team, mineCounts: number[]) =>
 type Plan = { call: BidCall; trump: Trump; value: number }
 
 /**
- * What passing is worth, as a points margin. When the partner holds the bid,
- * passing keeps a contract that's usually worth a point or so. Otherwise the
- * other side usually takes the bid, and its defenders lose a couple of points.
+ * What passing is worth, as a points margin. Defending is worth about a point
+ * a hand: the defenders score a point a trick, and when about three bids in ten
+ * fail, the bidders lose 5. Keeping the partner's bid is worth about as much.
+ * So a bid has to beat that to be worth making.
  */
-const passValue = (g: Game, team: Team) => (g.high && teamOf(g.high.seat) === team ? 1 : -1.5)
+const PASS_VALUE = 1
+const passValue = (_g: Game, _team: Team) => PASS_VALUE
 const PLAN_SAMPLES = 40
 
 async function plan(engine: Asker, g: Game): Promise<Plan | null> {
