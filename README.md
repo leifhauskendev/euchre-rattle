@@ -12,7 +12,7 @@ This is step 1 of a larger plan:
 3. **Hidden hands**: average over every deal that fits what a player can see, to rate bids and
    plays, and prove the engine computes exactly that average.
 
-> **Status: steps 1 and 2 are proved.** `bazel build //:pfeffer`
+> **Status: steps 1, 2 and 3 are proved.** `bazel build //:pfeffer`
 > succeeds: every function meets its contract and every theorem below checks, with no axioms. Rattle itself is a research preview
 > with known holes, so read this as "proved, if Rattle and AnTT are sound".
 
@@ -79,11 +79,22 @@ ends meet, the rest of that turn's cards are skipped. With the full window, from
 cards left, the clamp changes nothing, since a position's value is proved never to exceed
 the cards left.
 
+### Playing without seeing the other hands (step 3)
+
+`choose` takes deals that fit what the seat to move knows, its own hand and the trick so
+far, adds up each legal card's value over them with the solver, and returns the best card
+for its side. It's proved always to return a card that seat may play. The command line's
+`choose` command makes the deals: it keeps the seat's own hand and deals the cards it can't
+see at random to the other seats, keeping each seat's count and the suits it's known to be
+out of. `bidvalue` averages the tricks a hand takes with a given trump over random deals,
+alone for a pfeffer bid (without the swap, so it underrates pfeffer a little).
+
 ### The engine's command line
 
 `cli/` is a program that reads one command a line and answers on one line, for example
 `solve H 0 - AHKH 9S9C JHJD TSTC`. `solve` uses alpha-beta, `slow` plain minimax, and
-`best` lists each card the seat to move may play with its value. Only the answers come
+`best` lists each card the seat to move may play with its value, and `choose` and
+`bidvalue` play and bid without seeing the other hands. Only the answers come
 from the proved crate; the command line's own code is proved safe, but not correct.
 
 `python3 tools/bench.py` times it on random deals. On a Hetzner CCX43, a full deal of
