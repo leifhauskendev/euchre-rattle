@@ -193,12 +193,12 @@ pick mine best v = cond mine (cond (ltb best v) v best) (cond (ltb v best) v bes
 -- value trump n pos: the tricks seats 0 and 2 take from here with perfect play,
 -- for a position with n cards left. search goes through the cards from i on,
 -- k of them, keeping the best value found so far.
-mutual
-  abbrev pub value : Option Suit → ℕ → Position → ℕ
+abbrev mutual
+  pub value : Option Suit → ℕ → Position → ℕ
   value _ zero _ = 0
   value trump (suc n) pos = search trump n pos (cond (ours pos) 0 (suc n)) 0 24
 
-  abbrev pub search : Option Suit → ℕ → Position → ℕ → ℕ → ℕ → ℕ
+  pub search : Option Suit → ℕ → Position → ℕ → ℕ → ℕ → ℕ
   search _ _ _ best _ zero = best
   search trump n pos best i (suc k) =
       search trump n pos
