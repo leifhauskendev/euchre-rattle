@@ -1,7 +1,7 @@
 -- Facts about the solver's spec that the tactic uses.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
-from RattleGenerated.Prelude use Bool, Option, cond, refl, ◌+◌, ◌≡◌
+from RattleGenerated.Prelude use Bool, Option, cond, false, refl, true, ◌+◌, ◌≡◌
 from Rattle.pfeffer.types use Position, Suit
 from Rattle.pfeffer.specs use advance, allowed, clamp, ours, pick, reward, scan, value
 
@@ -46,26 +46,26 @@ pub clamp_le : (v lo hi : ℕ) → clamp v lo hi ≤ hi
 clamp_le _ _ _ = grind
 
 pub clamp_ge : (v lo hi : ℕ) → lo ≤ hi → lo ≤ clamp v lo hi
-clamp_ge _ _ _ _ = grind
+clamp_ge _ _ _ h = grind
 
 pub clamp_zero : (lo hi : ℕ) → lo ≤ hi → clamp 0 lo hi ≡ lo
-clamp_zero _ _ _ = grind
+clamp_zero _ _ h = grind
 
 pub clamp_top : (v b : ℕ) → clamp v b b ≡ b
 clamp_top _ _ = grind
 
 pub clamp_id : (v hi : ℕ) → v ≤ hi → clamp v 0 hi ≡ v
-clamp_id _ _ _ = grind
+clamp_id _ _ h = grind
 
 -- Seats 0 and 2: clamping the better of two values is clamping the second
 -- with the first's clamp as the new floor.
 pub clamp_raise : (m x lo hi : ℕ) → lo ≤ hi → clamp (pick true m x) lo hi ≡ clamp x (clamp m lo hi) hi
-clamp_raise _ _ _ _ _ = grind
+clamp_raise _ _ _ _ h = grind
 
 -- Seats 1 and 3: the same with the ceiling.
 pub clamp_lower : (m x lo hi : ℕ) → lo ≤ hi → clamp (pick false m x) lo hi ≡ clamp x lo (clamp m lo hi)
-clamp_lower _ _ _ _ _ = grind
+clamp_lower _ _ _ _ h = grind
 
 -- A trick won now adds one to the value, and shifts the window down by one.
 pub clamp_shift : (v lo hi : ℕ) → 0 < hi → lo ≤ hi → clamp (1 + v) lo hi ≡ 1 + clamp v (lo - 1) (hi - 1)
-clamp_shift _ _ _ _ _ = grind
+clamp_shift _ _ _ h0 h1 = grind
