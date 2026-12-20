@@ -1,6 +1,2 @@
-# Settings Rattle's own build uses. Put your own options in user.bazelrc.
-build --@rules_rust//rust/toolchain/channel=nightly
-build --incompatible_strict_action_env
-build --sandbox_default_allow_network=false
-build --keep_going
+# Put your own options in user.bazelrc.
 try-import %workspace%/user.bazelrc
