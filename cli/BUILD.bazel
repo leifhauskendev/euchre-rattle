@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# The engine's command line: `bazel run //cli < commands`.
+rattle_binary(
+    name = "cli",
+    deps = [
+        "//:pfeffer",
+        "@rattle//library/std",
+    ],
+)

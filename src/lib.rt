@@ -583,7 +583,27 @@ pub fn window(pos: &Position, trump: Option<Suit>, lo: u8, hi: u8) -> u8
 
 /// The same as `solve`, by alpha-beta search.
 pub fn solve_fast(pos: &Position, trump: Option<Suit>) -> u8
-    ensures { result ≡ specs.value trump pos.now.remaining pos.now }
+    ensures value { result ≡ specs.value trump pos.now.remaining pos.now }
+    ensures bound { result ≤ pos.now.remaining }
 {
     window(pos, trump, 0, pos.remaining)
+}
+
+/// What playing card `i` is worth to seats 0 and 2: the trick it may complete,
+/// and what perfect play takes after it. 255 if the seat to move can't play it.
+pub fn card_value(pos: &Position, i: u8, trump: Option<Suit>) -> u8
+    ensures { result ≡ cond (ltb i 24 && not (eqb pos.now.remaining 0) && specs.allowed trump pos.now i) (specs.child_value trump pos.now i) 255 }
+{
+    if i >= 24 || pos.remaining == 0 {
+        return 255;
+    }
+    let bit: u32 = 1 << i;
+    let seat = to_move(pos);
+    let hand = hand_of(pos, seat);
+    let led = effective_suit(card_of(pos.t0), trump);
+    let must = pos.played % 4 != 0 && follows_in(hand, led, trump);
+    if !allowed(pos, i, bit, hand, must, led, trump) {
+        return 255;
+    }
+    reward(pos, i, trump) + solve_fast(&advance(pos, i, bit, trump), trump)
 }

@@ -1,0 +1,256 @@
+//! The Pfeffer engine's command line. It reads one command a line from
+//! standard input and writes one answer a line. The answers come from the
+//! proved `pfeffer` crate; this file only reads and writes text, and nothing
+//! proves it.
+//!
+//! A position is written as seven words after the command:
+//!
+//!     TRUMP LEADER OUT HAND0 HAND1 HAND2 HAND3 [TRICK]
+//!
+//! TRUMP is C, D, H, S or N for no-trump. LEADER is the seat that leads the
+//! trick, 0 to 3. OUT is the seat sitting out in a pfeffer hand, or - for none.
+//! Each hand is its cards run together, as in 9CTCJHAS, or - for no cards. TRICK,
+//! if given, is the cards already played to the trick, in order.
+//!
+//! Commands:
+//!
+//!     solve POSITION   tricks seats 0 and 2 take with perfect play (alpha-beta)
+//!     slow POSITION    the same by plain minimax, to check against
+//!     best POSITION    each card the seat to move may play, and its value
+//!
+//! For example: `solve H 0 - AHKH 9S9C JHJD TSTC`
+
+use pfeffer::{Position, Suit, card_value, solve, solve_fast};
+use std::io::{self, Errno};
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+
+#[unconfined]
+fn main() -> u8 {
+    let mut pending = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let Ok(count) = io::read(INPUT, &mut buffer) else {
+            return 2;
+        };
+        if count == 0 {
+            if pending.len() > 0 {
+                let reply = answer(&pending);
+                if write_all(OUTPUT, &reply).is_err() {
+                    return 2;
+                }
+            }
+            return 0;
+        }
+        for &byte in &buffer[..count] {
+            if byte == b'\n' {
+                let reply = answer(&pending);
+                if write_all(OUTPUT, &reply).is_err() {
+                    return 2;
+                }
+                pending = Vec::new();
+            } else {
+                pending.push(byte);
+            }
+        }
+    }
+}
+
+/// The reply to one line, ending in a newline.
+#[unconfined]
+fn answer(line: &[u8]) -> Vec<u8> {
+    let words = split(line);
+    let mut reply = Vec::new();
+    if words.len() == 0 {
+        reply.push(b'\n');
+        return reply;
+    }
+    let Some((pos, trump)) = read_position(&words[1..]) else {
+        reply.extend_from_slice(b"error: write COMMAND TRUMP LEADER OUT HAND0 HAND1 HAND2 HAND3 [TRICK]\n");
+        return reply;
+    };
+    let command: &[u8] = &words[0];
+    if command == b"solve" {
+        push_number(&mut reply, solve_fast(&pos, trump));
+    } else if command == b"slow" {
+        push_number(&mut reply, solve(&pos, trump));
+    } else if command == b"best" {
+        let mut first = true;
+        let mut i: u8 = 0;
+        while i < 24 {
+            let v = card_value(&pos, i, trump);
+            if v != 255 {
+                if !first {
+                    reply.push(b' ');
+                }
+                first = false;
+                push_card(&mut reply, i);
+                reply.push(b':');
+                push_number(&mut reply, v);
+            }
+            i += 1;
+        }
+    } else {
+        reply.extend_from_slice(b"error: the commands are solve, slow and best");
+    }
+    reply.push(b'\n');
+    reply
+}
+
+#[unconfined]
+fn split(line: &[u8]) -> Vec<Vec<u8>> {
+    let mut words = Vec::new();
+    let mut word = Vec::new();
+    for &byte in line {
+        if byte == b' ' || byte == b'\t' || byte == b'\r' {
+            if word.len() > 0 {
+                words.push(word);
+                word = Vec::new();
+            }
+        } else {
+            word.push(byte);
+        }
+    }
+    if word.len() > 0 {
+        words.push(word);
+    }
+    words
+}
+
+#[unconfined]
+fn read_position(words: &[Vec<u8>]) -> Option<(Position, Option<Suit>)> {
+    if words.len() < 7 || words.len() > 8 {
+        return None;
+    }
+    let trump = match words[0].as_slice() {
+        b"C" => Some(Suit::Clubs),
+        b"D" => Some(Suit::Diamonds),
+        b"H" => Some(Suit::Hearts),
+        b"S" => Some(Suit::Spades),
+        b"N" => None,
+        _ => return None,
+    };
+    let leader = seat(&words[1])?;
+    let out = if words[2].as_slice() == b"-" { 4 } else { seat(&words[2])? };
+    let mut hands = [0u32; 4];
+    let mut remaining: u8 = 0;
+    let mut s = 0;
+    while s < 4 {
+        let (mask, count) = read_hand(&words[3 + s])?;
+        hands[s] = mask;
+        remaining += count;
+        s += 1;
+    }
+    let mut trick = [0u8; 3];
+    let mut played: u8 = 0;
+    if words.len() == 8 {
+        let cards = read_cards(&words[7])?;
+        if cards.len() > 3 {
+            return None;
+        }
+        let mut k = 0;
+        while k < cards.len() {
+            trick[k] = cards[k];
+            k += 1;
+        }
+        played = cards.len() as u8;
+    }
+    let pos = Position {
+        h0: hands[0],
+        h1: hands[1],
+        h2: hands[2],
+        h3: hands[3],
+        t0: trick[0],
+        t1: trick[1],
+        t2: trick[2],
+        played,
+        leader,
+        out,
+        remaining,
+    };
+    Some((pos, trump))
+}
+
+#[unconfined]
+fn seat(word: &[u8]) -> Option<u8> {
+    match word {
+        b"0" => Some(0),
+        b"1" => Some(1),
+        b"2" => Some(2),
+        b"3" => Some(3),
+        _ => None,
+    }
+}
+
+/// A hand's set of cards and how many there are.
+#[unconfined]
+fn read_hand(word: &[u8]) -> Option<(u32, u8)> {
+    if word == b"-" {
+        return Some((0, 0));
+    }
+    let cards = read_cards(word)?;
+    let mut mask: u32 = 0;
+    for &i in &cards {
+        mask = mask | (1 << i);
+    }
+    Some((mask, cards.len() as u8))
+}
+
+/// Card numbers, 0 to 23, from text such as `9CTCJH`.
+#[unconfined]
+fn read_cards(word: &[u8]) -> Option<Vec<u8>> {
+    if word.len() % 2 != 0 || word.len() > 48 {
+        return None;
+    }
+    let mut cards = Vec::new();
+    let mut k = 0;
+    while k < word.len() {
+        let rank = match word[k] {
+            b'9' => 0,
+            b'T' => 1,
+            b'J' => 2,
+            b'Q' => 3,
+            b'K' => 4,
+            b'A' => 5,
+            _ => return None,
+        };
+        let suit = match word[k + 1] {
+            b'C' => 0,
+            b'D' => 1,
+            b'H' => 2,
+            b'S' => 3,
+            _ => return None,
+        };
+        cards.push(suit * 6 + rank);
+        k += 2;
+    }
+    Some(cards)
+}
+
+#[unconfined]
+fn push_card(out: &mut Vec<u8>, i: u8) {
+    out.push(b"9TJQKA"[(i % 6) as usize]);
+    out.push(b"CDHS"[(i / 6 % 4) as usize]);
+}
+
+#[unconfined]
+fn push_number(out: &mut Vec<u8>, n: u8) {
+    if n >= 100 {
+        out.push(b'0' + n / 100);
+    }
+    if n >= 10 {
+        out.push(b'0' + n / 10 % 10);
+    }
+    out.push(b'0' + n % 10);
+}
+
+/// A write may take only some of the bytes.
+#[unconfined]
+fn write_all(file: u32, mut bytes: &[u8]) -> Result<(), Errno> {
+    while bytes.len() > 0 {
+        let written = io::write(file, bytes)?;
+        bytes = &bytes[written..];
+    }
+    Ok(())
+}
