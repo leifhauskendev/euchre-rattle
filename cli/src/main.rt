@@ -137,6 +137,9 @@ fn read_position(words: &[Vec<u8>]) -> Option<(Position, Option<Suit>)> {
     let (h1, n1) = read_hand(&words[4])?;
     let (h2, n2) = read_hand(&words[5])?;
     let (h3, n3) = read_hand(&words[6])?;
+    if n0 > 6 || n1 > 6 || n2 > 6 || n3 > 6 {
+        return None;
+    }
     let remaining = n0 + n1 + n2 + n3;
     let mut trick = [0u8; 3];
     let mut played: u8 = 0;
