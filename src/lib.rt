@@ -615,3 +615,65 @@ pub fn card_value(pos: &Position, i: u8, trump: Option<Suit>) -> u8
     }
     reward(pos, i, trump) + solve_fast(&advance(pos, i, bit, trump), trump)
 }
+
+// ---- Playing without seeing the other hands (step 3)
+//
+// A seat that can't see the other hands looks at many deals that fit what it
+// does know, and plays the card that does best for its side over all of them.
+// The deals come from outside this crate. What is proved here is that the
+// card chosen is always one the seat may play.
+
+/// Whether the seat to move may play card `i`.
+pub fn can_play(pos: &Position, i: u8, trump: Option<Suit>) -> bool
+    ensures { result ≡ (ltb i 24 && specs.allowed trump pos.now i) }
+{
+    if i >= 24 {
+        return false;
+    }
+    let bit = bit_of(i);
+    let seat = to_move(pos);
+    let hand = hand_of(pos, seat);
+    let led = effective_suit(card_of(pos.t0), trump);
+    let must = pos.played % 4 != 0 && follows_in(hand, led, trump);
+    allowed(pos, i, bit, hand, must, led, trump)
+}
+
+/// Card `i`'s value summed over `first` and the deals in `rest`. A deal where
+/// the card can't be played adds nothing, and the sum stops growing near the
+/// top of a `u32`.
+pub fn total_value(first: &Position, rest: &[Position], i: u8, trump: Option<Suit>) -> u32 {
+    let mut total = card_value(first, i, trump) as u32;
+    for d in rest {
+        let v = card_value(d, i, trump);
+        if v != 255 && total < 4000000000 {
+            total = total + v as u32;
+        }
+    }
+    total
+}
+
+/// The card the seat to move plays when it can't see the other hands. `first`
+/// and each deal in `rest` fit what it does know: its own hand and the trick so
+/// far are the same in all of them. Of the cards it may play in `first`, it
+/// takes the one with the best total value over all the deals: the highest for
+/// seats 0 and 2, and the lowest for seats 1 and 3, the earliest on a tie. 255
+/// if it may play none.
+pub fn choose(first: &Position, rest: &[Position], trump: Option<Suit>) -> u8
+    ensures legal { (eqb result 255 || (ltb result 24 && specs.allowed trump first.now result)) ≡ true }
+{
+    let ours = to_move(first) % 2 == 0;
+    let mut best: u8 = 255;
+    let mut best_total: u32 = 0;
+    let mut i: u8 = 0;
+    while i < 24 {
+        if can_play(first, i, trump) {
+            let total = total_value(first, rest, i, trump);
+            if best == 255 || (ours && best_total < total) || (!ours && total < best_total) {
+                best = i;
+                best_total = total;
+            }
+        }
+        i += 1;
+    }
+    best
+}

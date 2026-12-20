@@ -2,12 +2,12 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 use Rattle.pfeffer.crate.given as given
-from Rattle.pfeffer.crate.given use can_follow-given, follows_in-given, solve-given, window-given
+from Rattle.pfeffer.crate.given use can_follow-given, choose-given, follows_in-given, solve-given, window-given
 from Rattle.pfeffer.specs use
     advance, allowed, any_follows, clamp, edge_of, follows_upto, hand_of, led_of, must, ours, reward, scan, to_move,
     value
 from Rattle.pfeffer.types use Position, Suit
-from RattleGenerated.Prelude use Option, cond, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use Option, cond, eqb, ltb, true, ℕ, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
 from RattleOwnership.References use RefValue
 
 -- `found` says whether a card seen so far follows, and `c-iterator` is the rest of the hand.
@@ -82,5 +82,14 @@ window = record {
     × (now.ours ≡ ours now.pos.now)
     × (now.led ≡ led_of now.trump now.pos.now)
     × (now.must ≡ must now.trump now.pos.now);
+  loop-i-measure = λ now. 24 - now.i;
+}
+
+-- `best` is always 255 or a card that the seat to move may play.
+abbrev pub choose {𝓁} : choose-given {𝓁, _}
+choose = record {
+  loop-i = λ now.
+    ((eqb now.best 255 || (ltb now.best 24 && allowed now.trump now.first.now now.best)) ≡ true)
+    × (now.i ≤ 24);
   loop-i-measure = λ now. 24 - now.i;
 }

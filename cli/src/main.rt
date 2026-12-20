@@ -17,12 +17,24 @@
 //!     solve POSITION   tricks seats 0 and 2 take with perfect play (alpha-beta)
 //!     slow POSITION    the same by plain minimax, to check against
 //!     best POSITION    each card the seat to move may play, and its value
+//!     choose SAMPLES SEED VOIDS POSITION
+//!                      the card the seat to move plays when it can't see the
+//!                      other hands: the best over SAMPLES deals of the cards it
+//!                      can't see, dealt at random from SEED
+//!     bidvalue SAMPLES SEED TRUMP LEADER SEAT OUT HAND
+//!                      how many tricks, times 100, SEAT's side takes on average
+//!                      with HAND, over SAMPLES deals of the other 18 cards. With
+//!                      OUT a seat, it is a pfeffer hand that SEAT plays alone.
+//!
+//! VOIDS says which suits each seat is known to have none of, as it showed by
+//! not following suit: four groups split by `/`, such as `-/H/-/CS`. A suit
+//! here is the suit a card follows as, so the left bower counts as trump.
 //!
 //! For example: `solve H 0 - AHKH 9S9C JHJD TSTC`
 
 #![targets("x86_64-linux")]
 
-use pfeffer::{Position, Suit, card_value, solve, solve_fast};
+use pfeffer::{Position, Suit, card_of, card_value, choose, effective_suit, solve, solve_fast, suit_code, to_move};
 use std::io::{self, Errno};
 
 const INPUT: u32 = 0;
@@ -68,11 +80,27 @@ fn answer(line: &[u8]) -> Vec<u8> {
         reply.push(b'\n');
         return reply;
     }
+    let command: &[u8] = &words[0];
+    if command == b"choose" {
+        match choose_card(&words[1..]) {
+            Some(card) => push_card(&mut reply, card),
+            None => reply.extend_from_slice(b"error: write choose SAMPLES SEED VOIDS POSITION, for a seat with a card to play"),
+        }
+        reply.push(b'\n');
+        return reply;
+    }
+    if command == b"bidvalue" {
+        match bid_value(&words[1..]) {
+            Some(v) => push_wide(&mut reply, v),
+            None => reply.extend_from_slice(b"error: write bidvalue SAMPLES SEED TRUMP LEADER SEAT OUT HAND"),
+        }
+        reply.push(b'\n');
+        return reply;
+    }
     let Some((pos, trump)) = read_position(&words[1..]) else {
         reply.extend_from_slice(b"error: write COMMAND TRUMP LEADER OUT HAND0 HAND1 HAND2 HAND3 [TRICK]\n");
         return reply;
     };
-    let command: &[u8] = &words[0];
     if command == b"solve" {
         push_number(&mut reply, solve_fast(&pos, trump));
     } else if command == b"slow" {
@@ -94,7 +122,7 @@ fn answer(line: &[u8]) -> Vec<u8> {
             i += 1;
         }
     } else {
-        reply.extend_from_slice(b"error: the commands are solve, slow and best");
+        reply.extend_from_slice(b"error: the commands are solve, slow, best, choose and bidvalue");
     }
     reply.push(b'\n');
     reply
@@ -263,4 +291,316 @@ fn write_all(file: u32, mut bytes: &[u8]) -> Result<(), Errno> {
         bytes = &bytes[written..];
     }
     Ok(())
+}
+
+// ---- Dealing what a seat can't see
+
+/// A small random number generator, xorshift64.
+struct Random {
+    state: u64,
+}
+
+#[unconfined]
+fn next_random(r: &mut Random) -> u64 {
+    let mut x = r.state;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    r.state = x;
+    x
+}
+
+/// A number below `n`, which has to be above 0.
+#[unconfined]
+fn below(r: &mut Random, n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    (next_random(r) % (n as u64)) as usize
+}
+
+#[unconfined]
+fn read_number(word: &[u8]) -> Option<u32> {
+    if word.len() == 0 || word.len() > 9 {
+        return None;
+    }
+    let mut n: u32 = 0;
+    for &byte in word {
+        if byte < b'0' || byte > b'9' || n > 100000000 {
+            return None;
+        }
+        n = n * 10 + (byte - b'0') as u32;
+    }
+    Some(n)
+}
+
+/// For each seat, the suits it has none of, as bits: clubs 1, diamonds 2,
+/// hearts 4, spades 8.
+#[unconfined]
+fn read_voids(word: &[u8]) -> Option<[u8; 4]> {
+    let mut voids = [0u8; 4];
+    let mut s: usize = 0;
+    for &byte in word {
+        if byte == b'/' {
+            if s >= 3 {
+                return None;
+            }
+            s += 1;
+        } else if byte != b'-' {
+            let bit = match byte {
+                b'C' => 1,
+                b'D' => 2,
+                b'H' => 4,
+                b'S' => 8,
+                _ => return None,
+            };
+            if s < 4 {
+                voids[s] = voids[s] | bit;
+            }
+        }
+    }
+    if s != 3 {
+        return None;
+    }
+    Some(voids)
+}
+
+#[unconfined]
+fn hand_at(pos: &Position, s: usize) -> u32 {
+    if s == 0 {
+        pos.h0
+    } else if s == 1 {
+        pos.h1
+    } else if s == 2 {
+        pos.h2
+    } else {
+        pos.h3
+    }
+}
+
+#[unconfined]
+fn count_cards(hand: u32) -> usize {
+    let mut n: usize = 0;
+    let mut i: u32 = 0;
+    while i < 24 {
+        if hand & (1 << i) != 0 && n < 24 {
+            n += 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+/// `pos` with the hands of the seats other than `me` dealt again at random from
+/// the same cards, each seat keeping its count, and avoiding the suits in
+/// `voids` where it can. After 50 tries that fail, the voids are let go.
+#[unconfined]
+fn redeal(pos: &Position, me: usize, voids: &[u8; 4], trump: Option<Suit>, r: &mut Random) -> Position {
+    let mut pool: Vec<u8> = Vec::new();
+    let mut room = [0usize; 4];
+    let mut s: usize = 0;
+    while s < 4 {
+        if s != me {
+            let hand = hand_at(pos, s);
+            room[s] = count_cards(hand);
+            let mut i: u8 = 0;
+            while i < 24 {
+                if hand & (1 << i) != 0 {
+                    pool.push(i);
+                }
+                i += 1;
+            }
+        }
+        s += 1;
+    }
+    let mut tries = 0;
+    loop {
+        if tries < 100 {
+            tries += 1;
+        }
+        let strict = tries <= 50;
+        // Shuffle the pool.
+        let mut k = pool.len();
+        while k > 1 {
+            let j = below(r, k);
+            if j < pool.len() && k - 1 < pool.len() {
+                pool.swap(j, k - 1);
+            }
+            k -= 1;
+        }
+        let mut left = room;
+        let mut hands = [0u32; 4];
+        let mut fine = true;
+        for &card in &pool {
+            let suit_bit: u8 = 1 << suit_code(effective_suit(card_of(card), trump));
+            let mut options = [0usize; 4];
+            let mut n = 0;
+            let mut t: usize = 0;
+            while t < 4 {
+                if t != me && left[t] > 0 && (!strict || voids[t] & suit_bit == 0) && n < 4 {
+                    options[n] = t;
+                    n += 1;
+                }
+                t += 1;
+            }
+            if n == 0 {
+                fine = false;
+            } else {
+                let pick = below(r, n);
+                if pick < 4 {
+                    let t = options[pick];
+                    if t < 4 && card < 24 && left[t] > 0 {
+                        hands[t] = hands[t] | (1 << card);
+                        left[t] -= 1;
+                    }
+                }
+            }
+        }
+        if fine || !strict {
+            let mut dealt = *pos;
+            if me != 0 {
+                dealt.h0 = hands[0];
+            }
+            if me != 1 {
+                dealt.h1 = hands[1];
+            }
+            if me != 2 {
+                dealt.h2 = hands[2];
+            }
+            if me != 3 {
+                dealt.h3 = hands[3];
+            }
+            return dealt;
+        }
+    }
+}
+
+#[unconfined]
+fn choose_card(words: &[Vec<u8>]) -> Option<u8> {
+    if words.len() < 3 {
+        return None;
+    }
+    let samples = read_number(&words[0])?;
+    let seed = read_number(&words[1])?;
+    let voids = read_voids(&words[2])?;
+    let (pos, trump) = read_position(&words[3..])?;
+    if samples == 0 || samples > 100000 {
+        return None;
+    }
+    let me = to_move(&pos) as usize;
+    let mut r = Random { state: (seed as u64) * 2 + 0x9E3779B97F4A7C15 };
+    let first = redeal(&pos, me, &voids, trump, &mut r);
+    let mut rest = Vec::new();
+    let mut n: u32 = 1;
+    while n < samples {
+        rest.push(redeal(&pos, me, &voids, trump, &mut r));
+        n += 1;
+    }
+    let card = choose(&first, &rest, trump);
+    if card == 255 { None } else { Some(card) }
+}
+
+#[unconfined]
+fn bid_value(words: &[Vec<u8>]) -> Option<u32> {
+    if words.len() != 7 {
+        return None;
+    }
+    let samples = read_number(&words[0])?;
+    let seed = read_number(&words[1])?;
+    if samples == 0 || samples > 100000 {
+        return None;
+    }
+    let trump = match words[2].as_slice() {
+        b"C" => Some(Suit::Clubs),
+        b"D" => Some(Suit::Diamonds),
+        b"H" => Some(Suit::Hearts),
+        b"S" => Some(Suit::Spades),
+        b"N" => None,
+        _ => return None,
+    };
+    let leader = seat(&words[3])?;
+    let me = seat(&words[4])? as usize;
+    let out = if words[5].as_slice() == b"-" { 4 } else { seat(&words[5])? };
+    let (hand, count) = read_hand(&words[6])?;
+    if count != 6 || out as usize == me || leader == out {
+        return None;
+    }
+    // Every card not in the hand goes into the pool; the seat sitting out
+    // takes none, and the cards it would have had stay out of play.
+    let mut pool: Vec<u8> = Vec::new();
+    let mut i: u8 = 0;
+    while i < 24 {
+        if hand & (1 << i) == 0 {
+            pool.push(i);
+        }
+        i += 1;
+    }
+    let mut r = Random { state: (seed as u64) * 2 + 0x9E3779B97F4A7C15 };
+    let mut total: u32 = 0;
+    let mut n: u32 = 0;
+    while n < samples {
+        let mut k = pool.len();
+        while k > 1 {
+            let j = below(&mut r, k);
+            if j < pool.len() && k - 1 < pool.len() {
+                pool.swap(j, k - 1);
+            }
+            k -= 1;
+        }
+        let mut hands = [0u32; 4];
+        if me < 4 {
+            hands[me] = hand;
+        }
+        let mut next = 0;
+        let mut s: usize = 0;
+        while s < 4 {
+            if s != me && s != out as usize {
+                let mut c = 0;
+                while c < 6 {
+                    if next < pool.len() && pool[next] < 24 {
+                        hands[s] = hands[s] | (1 << pool[next]);
+                    }
+                    if next < 100 {
+                        next += 1;
+                    }
+                    c += 1;
+                }
+            }
+            s += 1;
+        }
+        let cards: u8 = if out < 4 { 18 } else { 24 };
+        let pos = Position {
+            h0: hands[0],
+            h1: hands[1],
+            h2: hands[2],
+            h3: hands[3],
+            t0: 0,
+            t1: 0,
+            t2: 0,
+            played: 0,
+            leader,
+            out,
+            remaining: cards,
+        };
+        let ours = solve_fast(&pos, trump) as u32;
+        let mine = if me % 2 == 0 { ours } else if ours <= 6 { 6 - ours } else { 0 };
+        if total < 40000000 && mine <= 6 {
+            total += mine;
+        }
+        n += 1;
+    }
+    if total < 40000000 { Some(total * 100 / samples) } else { None }
+}
+
+#[unconfined]
+fn push_wide(out: &mut Vec<u8>, n: u32) {
+    let powers: [u32; 10] = [1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1];
+    let mut started = false;
+    for &p in &powers {
+        let digit = (n / p % 10) as u8;
+        if digit != 0 || started || p == 1 {
+            out.push(b'0' + digit);
+            started = true;
+        }
+    }
 }
