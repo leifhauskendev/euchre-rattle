@@ -487,3 +487,82 @@ pub fn solve(pos: &Position, trump: Option<Suit>) -> u8
     }
     best
 }
+
+// ---- Alpha-beta: the same answers, faster
+//
+// `window(pos, lo, hi)` returns the solver's value clamped to `lo..=hi`. Once
+// the clamp can no longer change, the rest of the cards at that turn are
+// skipped: a seat that already has a play worth `hi` can't do better within
+// the window, and one that has a play worth `lo` can't do worse.
+
+/// `v` raised to `lo` if below it, and lowered to `hi` if above it.
+pub fn clamp(v: u8, lo: u8, hi: u8) -> u8
+    ensures { result ≡ specs.clamp v lo hi }
+{
+    let raised = if v < lo { lo } else { v };
+    if hi < raised { hi } else { raised }
+}
+
+/// `child`, clamped: what playing card `i` is worth, clamped to `lo..=hi`.
+pub fn child_window(pos: &Position, i: u8, bit: u32, trump: Option<Suit>, lo: u8, hi: u8) -> u8
+    requires { 0 < pos.now.remaining }
+    requires { bit ≡ 2 ^ i }
+    requires { lo ≤ hi }
+    ensures value {
+        result ≡ specs.clamp
+            (specs.reward trump pos.now i + specs.value trump (pos.now.remaining - 1) (specs.advance trump pos.now i)) lo hi
+    }
+    ensures bound { result ≤ hi }
+{
+    let next = advance(pos, i, bit, trump);
+    if reward(pos, i, trump) == 0 {
+        window(&next, trump, lo, hi)
+    } else if hi == 0 {
+        0
+    } else {
+        let below = if lo == 0 { 0 } else { lo - 1 };
+        1 + window(&next, trump, below, hi - 1)
+    }
+}
+
+/// The solver's value for `pos`, clamped to `lo..=hi`.
+pub fn window(pos: &Position, trump: Option<Suit>, lo: u8, hi: u8) -> u8
+    requires { lo ≤ hi }
+    ensures value { result ≡ specs.clamp (specs.value trump pos.now.remaining pos.now) lo hi }
+    ensures bound { result ≤ hi }
+{
+    if pos.remaining == 0 {
+        return lo;
+    }
+    let seat = to_move(pos);
+    let hand = hand_of(pos, seat);
+    let ours = seat % 2 == 0;
+    let led = effective_suit(card_of(pos.t0), trump);
+    let must = pos.played % 4 != 0 && follows_in(hand, led, trump);
+    // Seats 0 and 2 raise `low` as they find better plays, and seats 1 and 3
+    // lower `high`. When the two meet, nothing left can change the answer.
+    let mut low = lo;
+    let mut high = if ours { hi } else { clamp(pos.remaining, lo, hi) };
+    let mut i: u8 = 0;
+    let mut bit: u32 = 1;
+    while i < 24 {
+        if low < high && allowed(pos, i, bit, hand, must, led, trump) {
+            let c = child_window(pos, i, bit, trump, low, high);
+            if ours {
+                low = c;
+            } else {
+                high = c;
+            }
+        }
+        i += 1;
+        bit = bit * 2;
+    }
+    if ours { low } else { high }
+}
+
+/// The same as `solve`, by alpha-beta search.
+pub fn solve_fast(pos: &Position, trump: Option<Suit>) -> u8
+    ensures { result ≡ specs.value trump pos.now.remaining pos.now }
+{
+    window(pos, trump, 0, pos.remaining)
+}

@@ -3,7 +3,9 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use with_powers
 from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
-from Rattle.pfeffer.crate.proofs.Solver use scan_step, value_step
+from Rattle.pfeffer.crate.proofs.Solver use
+    clamp_ge, clamp_id, clamp_le, clamp_lower, clamp_raise, clamp_shift, clamp_top, clamp_zero, reward_le,
+    scan_step, value_le, value_step
 from RattleGenerated.Prelude use ◌<◌, ◌^◌
 from native.Bits use two-pow-lt-two-pow
 
@@ -14,7 +16,9 @@ pub mod Solver
 
 -- Tries each goal of src/lib.rt that no answer here covers. `with_powers`
 -- holds the default tactic and facts about powers of two, for card bits.
-pub ruleset default_tactic = (with_powers, scan_step, value_step)
+pub ruleset default_tactic =
+    (with_powers, scan_step, value_step, value_le, reward_le, clamp_le, clamp_ge, clamp_zero, clamp_top,
+     clamp_id, clamp_raise, clamp_lower, clamp_shift)
 
 -- `bit` is 2 ^ i with i below 24, so doubling it stays far below 2 ^ 32.
 pub solve-overflow_mul-bit {𝓁} : solve-overflow_mul-bit-goal {𝓁}

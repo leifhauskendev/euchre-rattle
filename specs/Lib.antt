@@ -3,7 +3,7 @@
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], bit_and, bit_xor, cond, eqb, false, ltb, max, not, true, ℕ,
+    Bool, List, None, Option, Some, [], bit_and, bit_xor, cond, eqb, false, ltb, max, min, not, true, ℕ,
     ◌%◌, ◌&&◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌
 from Rattle.pfeffer.types use
     Ace, Card, Clubs, Diamonds, Hearts, Jack, King, Nine, Position, Queen, Rank, Spades, Suit, Ten, Trick
@@ -229,3 +229,9 @@ value _ zero _ = 0
 value trump (suc n) pos =
     scan (allowed trump pos) (ours pos) (λ i. reward trump pos i + value trump n (advance trump pos i))
       (cond (ours pos) 0 (suc n)) 24
+
+-- ---- Alpha-beta
+
+-- v raised to lo if below it, and lowered to hi if above it.
+abbrev pub clamp : ℕ → ℕ → ℕ → ℕ
+clamp v lo hi = min (max v lo) hi
