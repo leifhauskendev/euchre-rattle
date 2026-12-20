@@ -12,8 +12,8 @@ This is step 1 of a larger plan:
 3. **Hidden hands**: average over every deal that fits what a player can see, to rate bids and
    plays, and prove the engine computes exactly that average.
 
-> **Status: step 1 is proved.** `bazel build //:pfeffer` succeeds: every function meets its
-> contract and every theorem below checks, with no axioms. Rattle itself is a research preview
+> **Status: step 1 is proved, and so is the first half of step 2.** `bazel build //:pfeffer`
+> succeeds: every function meets its contract and every theorem below checks, with no axioms. Rattle itself is a research preview
 > with known holes, so read this as "proved, if Rattle and AnTT are sound".
 
 ## Play it
@@ -60,6 +60,18 @@ proves these facts about the rules:
 - A card that follows suit is always legal, and with no card of the led suit, every card is.
 - If you hold a card of the led suit, only such a card is legal.
 - The trick's winner is at least as strong as every card in the trick.
+
+### The solver (step 2, first half)
+
+`solve` takes a deal part way through, with every hand face up, and returns how many of the
+remaining tricks seats 0 and 2 take when all four players play perfectly. It's proved to
+return exactly `value` in `specs/Lib.antt`, a plain minimax definition built on the rules
+above, and to always finish without overflowing. Hands are 24-bit sets of cards, with card
+`i` numbered suit by suit from the nine of clubs (0) to the ace of spades (23).
+
+It handles four-handed play only, not a pfeffer hand with a player sitting out. It's also a
+plain minimax search, so a full deal is slow; the fast alpha-beta version comes next, proved
+to give the same answers.
 
 ## Building
 
