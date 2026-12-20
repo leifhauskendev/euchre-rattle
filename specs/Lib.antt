@@ -3,10 +3,10 @@
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, max, not, true, ℕ,
-    ◌&&◌, ◌||◌, ◌∷◌, ◌≡◌
+    Bool, List, None, Option, Some, [], bit_and, bit_xor, cond, eqb, false, ltb, max, not, true, ℕ,
+    ◌%◌, ◌&&◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌
 from Rattle.pfeffer.types use
-    Ace, Card, Clubs, Diamonds, Hearts, Jack, King, Nine, Queen, Rank, Spades, Suit, Ten, Trick
+    Ace, Card, Clubs, Diamonds, Hearts, Jack, King, Nine, Position, Queen, Rank, Spades, Suit, Ten, Trick
 
 -- ---- Suits
 
@@ -106,3 +106,101 @@ any_follows trump led (c ∷ rest) = follows trump led c || any_follows trump le
 abbrev pub legal : Option Suit → List Card → Card → Option Suit → Bool
 legal _ _ _ None = true
 legal trump hand c (Some l) = follows trump l c || not (any_follows trump l hand)
+
+-- ---- Solving a deal with every hand face up
+
+-- Card i: suit by suit, nine to ace.
+abbrev pub suit_at : ℕ → Suit
+suit_at i = cond (eqb (i / 6) 0) Clubs (cond (eqb (i / 6) 1) Diamonds (cond (eqb (i / 6) 2) Hearts Spades))
+
+abbrev pub rank_at : ℕ → Rank
+rank_at i =
+    cond (eqb (i % 6) 0) Nine (cond (eqb (i % 6) 1) Ten (cond (eqb (i % 6) 2) Jack
+      (cond (eqb (i % 6) 3) Queen (cond (eqb (i % 6) 4) King Ace))))
+
+abbrev pub card_at : ℕ → Card
+card_at i = record { suit = suit_at i; rank = rank_at i }
+
+abbrev pub holds : ℕ → ℕ → Bool
+holds hand i = not (eqb (bit_and hand (2 ^ i)) 0)
+
+abbrev pub to_move : Position → ℕ
+to_move pos = (pos.leader % 4 + pos.played % 4) % 4
+
+abbrev pub hand_of : Position → ℕ → ℕ
+hand_of pos s = cond (eqb s 0) pos.h0 (cond (eqb s 1) pos.h1 (cond (eqb s 2) pos.h2 pos.h3))
+
+-- Whether a card in the hand follows as `led`, scanning cards i onward, k of them.
+abbrev pub follows_from : Option Suit → Suit → ℕ → Bool → ℕ → ℕ → Bool
+follows_from _ _ _ found _ zero = found
+follows_from trump led hand found i (suc k) =
+    follows_from trump led hand (found || (holds hand i && same (card_effective trump (card_at i)) led)) (suc i) k
+
+abbrev pub mask_follows : Option Suit → Suit → ℕ → Bool
+mask_follows trump led hand = follows_from trump led hand false 0 24
+
+abbrev pub trick_of : Position → ℕ → Trick
+trick_of pos i = record { lead = card_at pos.t0; second = card_at pos.t1; third = card_at pos.t2; fourth = card_at i }
+
+abbrev pub winner_seat : Option Suit → Position → ℕ → ℕ
+winner_seat trump pos i =
+    cond (eqb (winner trump (trick_of pos i)) 0) (pos.leader % 4)
+      (cond (eqb (winner trump (trick_of pos i)) 1) ((pos.leader % 4 + 1) % 4)
+        (cond (eqb (winner trump (trick_of pos i)) 2) ((pos.leader % 4 + 2) % 4) ((pos.leader % 4 + 3) % 4)))
+
+abbrev pub reward : Option Suit → Position → ℕ → ℕ
+reward trump pos i = cond (eqb (pos.played % 4) 3 && eqb (winner_seat trump pos i % 2) 0) 1 0
+
+-- Seat s's hand after the seat to move plays card i.
+abbrev pub hand_after : Position → ℕ → ℕ → ℕ → ℕ
+hand_after pos s h i = cond (eqb (to_move pos) s) (bit_xor h (2 ^ i)) h
+
+abbrev pub advance : Option Suit → Position → ℕ → Position
+advance trump pos i =
+    cond (ltb (pos.played % 4) 3)
+      (record {
+        h0 = hand_after pos 0 pos.h0 i; h1 = hand_after pos 1 pos.h1 i;
+        h2 = hand_after pos 2 pos.h2 i; h3 = hand_after pos 3 pos.h3 i;
+        t0 = cond (eqb (pos.played % 4) 0) i pos.t0;
+        t1 = cond (eqb (pos.played % 4) 1) i pos.t1;
+        t2 = cond (eqb (pos.played % 4) 2) i pos.t2;
+        played = pos.played % 4 + 1; leader = pos.leader; remaining = pos.remaining - 1 })
+      (record {
+        h0 = hand_after pos 0 pos.h0 i; h1 = hand_after pos 1 pos.h1 i;
+        h2 = hand_after pos 2 pos.h2 i; h3 = hand_after pos 3 pos.h3 i;
+        t0 = pos.t0; t1 = pos.t1; t2 = pos.t2;
+        played = 0; leader = winner_seat trump pos i; remaining = pos.remaining - 1 })
+
+abbrev pub led_of : Option Suit → Position → Suit
+led_of trump pos = card_effective trump (card_at pos.t0)
+
+abbrev pub must : Option Suit → Position → Bool
+must trump pos = not (eqb (pos.played % 4) 0) && mask_follows trump (led_of trump pos) (hand_of pos (to_move pos))
+
+-- Whether the seat to move may play card i.
+abbrev pub allowed : Option Suit → Position → ℕ → Bool
+allowed trump pos i =
+    holds (hand_of pos (to_move pos)) i
+      && (not (must trump pos) || same (card_effective trump (card_at i)) (led_of trump pos))
+
+abbrev pub ours : Position → Bool
+ours pos = eqb (to_move pos % 2) 0
+
+-- Seats 0 and 2 keep the larger value, seats 1 and 3 the smaller.
+abbrev pub pick : Bool → ℕ → ℕ → ℕ
+pick mine best v = cond mine (cond (ltb best v) v best) (cond (ltb v best) v best)
+
+-- value trump n pos: the tricks seats 0 and 2 take from here with perfect play,
+-- for a position with n cards left. search goes through the cards from i on,
+-- k of them, keeping the best value found so far.
+mutual
+  abbrev pub value : Option Suit → ℕ → Position → ℕ
+  value _ zero _ = 0
+  value trump (suc n) pos = search trump n pos (cond (ours pos) 0 (suc n)) 0 24
+
+  abbrev pub search : Option Suit → ℕ → Position → ℕ → ℕ → ℕ → ℕ
+  search _ _ _ best _ zero = best
+  search trump n pos best i (suc k) =
+      search trump n pos
+        (cond (allowed trump pos i) (pick (ours pos) best (reward trump pos i + value trump n (advance trump pos i))) best)
+        (suc i) k

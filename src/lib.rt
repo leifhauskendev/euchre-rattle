@@ -210,3 +210,207 @@ pub fn is_legal(hand: &[Card], card: Card, led: Option<Suit>, trump: Option<Suit
         Some(l) => same_suit(effective_suit(card, trump), l) || !can_follow(hand, l, trump),
     }
 }
+
+// ---- Solving a deal with every hand face up
+//
+// The solver works on hands stored as sets of cards, bit `i` of a hand
+// standing for card `i`, and finds how many of the remaining tricks seats 0
+// and 2 take when all four players play perfectly. This first version is a
+// plain minimax search, and handles four-handed play only: not a pfeffer hand.
+
+/// Card `index` of the 24, numbered suit by suit in the order the enums list
+/// them: 0 is the nine of clubs and 23 the ace of spades. Past 23 the numbers
+/// run on as spades and aces, so this never fails.
+pub fn card_of(index: u8) -> Card
+    ensures { result ≡ specs.card_at index }
+{
+    let s = index / 6;
+    let r = index % 6;
+    let suit = if s == 0 {
+        Suit::Clubs
+    } else if s == 1 {
+        Suit::Diamonds
+    } else if s == 2 {
+        Suit::Hearts
+    } else {
+        Suit::Spades
+    };
+    let rank = if r == 0 {
+        Rank::Nine
+    } else if r == 1 {
+        Rank::Ten
+    } else if r == 2 {
+        Rank::Jack
+    } else if r == 3 {
+        Rank::Queen
+    } else if r == 4 {
+        Rank::King
+    } else {
+        Rank::Ace
+    };
+    Card { suit, rank }
+}
+
+/// A deal part way through, with every hand face up. `h0` to `h3` are the
+/// seats' hands. The trick in progress has `played` cards so far, led by seat
+/// `leader`, and `t0` to `t2` are its cards in play order. `remaining` counts
+/// the cards left in all four hands.
+#[derive(Clone, Copy)]
+pub struct Position {
+    pub h0: u32,
+    pub h1: u32,
+    pub h2: u32,
+    pub h3: u32,
+    pub t0: u8,
+    pub t1: u8,
+    pub t2: u8,
+    pub played: u8,
+    pub leader: u8,
+    pub remaining: u8,
+}
+
+/// The seat whose turn it is.
+pub fn to_move(pos: &Position) -> u8
+    ensures { result ≡ specs.to_move pos.now }
+{
+    (pos.leader % 4 + pos.played % 4) % 4
+}
+
+pub fn hand_of(pos: &Position, seat: u8) -> u32
+    ensures { result ≡ specs.hand_of pos.now seat }
+{
+    if seat == 0 {
+        pos.h0
+    } else if seat == 1 {
+        pos.h1
+    } else if seat == 2 {
+        pos.h2
+    } else {
+        pos.h3
+    }
+}
+
+/// Whether some card in `hand` follows as `led`.
+pub fn follows_in(hand: u32, led: Suit, trump: Option<Suit>) -> bool
+    ensures { result ≡ specs.mask_follows trump led hand }
+{
+    let mut found = false;
+    let mut i: u8 = 0;
+    let mut bit: u32 = 1;
+    while i < 24 {
+        found = found || ((hand & bit) != 0 && same_suit(effective_suit(card_of(i), trump), led));
+        i += 1;
+        bit = bit * 2;
+    }
+    found
+}
+
+/// The seat that takes the trick when card `i` completes it.
+pub fn winner_seat(pos: &Position, i: u8, trump: Option<Suit>) -> u8
+    ensures { result ≡ specs.winner_seat trump pos.now i }
+{
+    let trick = Trick {
+        lead: card_of(pos.t0),
+        second: card_of(pos.t1),
+        third: card_of(pos.t2),
+        fourth: card_of(i),
+    };
+    let w = trick_winner(&trick, trump);
+    let lead = pos.leader % 4;
+    if w == 0 {
+        lead
+    } else if w == 1 {
+        (lead + 1) % 4
+    } else if w == 2 {
+        (lead + 2) % 4
+    } else {
+        (lead + 3) % 4
+    }
+}
+
+/// 1 if playing card `i` completes a trick that seats 0 and 2 take.
+pub fn reward(pos: &Position, i: u8, trump: Option<Suit>) -> u8
+    ensures value { result ≡ specs.reward trump pos.now i }
+    ensures small { result ≤ 1 }
+{
+    if pos.played % 4 == 3 && winner_seat(pos, i, trump) % 2 == 0 {
+        1
+    } else {
+        0
+    }
+}
+
+/// The position after the seat to move plays card `i`, whose bit is `bit`.
+pub fn advance(pos: &Position, i: u8, bit: u32, trump: Option<Suit>) -> Position
+    requires { 0 < pos.now.remaining }
+    requires { bit ≡ 2 ^ i }
+    ensures value { result ≡ specs.advance trump pos.now i }
+    ensures left { result.remaining ≡ pos.now.remaining - 1 }
+{
+    let seat = to_move(pos);
+    let h0 = if seat == 0 { pos.h0 ^ bit } else { pos.h0 };
+    let h1 = if seat == 1 { pos.h1 ^ bit } else { pos.h1 };
+    let h2 = if seat == 2 { pos.h2 ^ bit } else { pos.h2 };
+    let h3 = if seat == 3 { pos.h3 ^ bit } else { pos.h3 };
+    let p = pos.played % 4;
+    let left = pos.remaining - 1;
+    if p < 3 {
+        Position {
+            h0,
+            h1,
+            h2,
+            h3,
+            t0: if p == 0 { i } else { pos.t0 },
+            t1: if p == 1 { i } else { pos.t1 },
+            t2: if p == 2 { i } else { pos.t2 },
+            played: p + 1,
+            leader: pos.leader,
+            remaining: left,
+        }
+    } else {
+        Position {
+            h0,
+            h1,
+            h2,
+            h3,
+            t0: pos.t0,
+            t1: pos.t1,
+            t2: pos.t2,
+            played: 0,
+            leader: winner_seat(pos, i, trump),
+            remaining: left,
+        }
+    }
+}
+
+/// How many of the remaining tricks seats 0 and 2 take with perfect play on
+/// both sides. Seats 0 and 2 play for the most, and seats 1 and 3 the fewest.
+pub fn solve(pos: &Position, trump: Option<Suit>) -> u8
+    ensures value { result ≡ specs.value trump pos.now.remaining pos.now }
+    ensures bound { result ≤ pos.now.remaining }
+{
+    if pos.remaining == 0 {
+        return 0;
+    }
+    let seat = to_move(pos);
+    let hand = hand_of(pos, seat);
+    let ours = seat % 2 == 0;
+    let led = effective_suit(card_of(pos.t0), trump);
+    let must = pos.played % 4 != 0 && follows_in(hand, led, trump);
+    let mut best: u8 = if ours { 0 } else { pos.remaining };
+    let mut i: u8 = 0;
+    let mut bit: u32 = 1;
+    while i < 24 {
+        if (hand & bit) != 0 && (!must || same_suit(effective_suit(card_of(i), trump), led)) {
+            let v = reward(pos, i, trump) + solve(&advance(pos, i, bit, trump), trump);
+            best = if ours {
+                if best < v { v } else { best }
+            } else {
+                if v < best { v } else { best }
+            };
+        }
+        i += 1;
+        bit = bit * 2;
+    }
+    best
+}

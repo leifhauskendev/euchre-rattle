@@ -1,9 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pfeffer.crate.given use can_follow-given
-from Rattle.pfeffer.specs use any_follows
-from RattleGenerated.Prelude use ◌||◌, ◌≡◌
+from Rattle.pfeffer.crate.given use can_follow-given, follows_in-given, solve-given
+from Rattle.pfeffer.specs use
+    any_follows, follows_from, hand_of, led_of, mask_follows, must, ours, search, to_move, value
+from Rattle.pfeffer.types use Position, Suit
+from RattleGenerated.Prelude use Option, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
+from RattleOwnership.References use RefValue
 
 -- `found` says whether a card seen so far follows, and `c-iterator` is the rest of the hand.
 abbrev pub can_follow {𝓁} : can_follow-given {𝓁, _}
@@ -11,4 +14,38 @@ can_follow = record {
   loop-c = λ now.
     (now.found || any_follows now.trump now.led now.c-iterator)
       ≡ any_follows now.trump now.led now.hand.now;
+}
+
+-- Scanning the rest of the cards from `i` gives the answer, and `bit` is card i's bit.
+abbrev pub follows_in {𝓁} : follows_in-given {𝓁, _}
+follows_in = record {
+  loop-i = λ now.
+    (follows_from now.trump now.led now.hand now.found now.i (24 - now.i)
+      ≡ mask_follows now.trump now.led now.hand)
+    × (now.bit ≡ 2 ^ now.i)
+    × (now.i ≤ 24);
+  loop-i-measure = λ now. 24 - now.i;
+}
+
+-- Each call has one card fewer to play, so the search ends.
+abbrev pub solve-size : RefValue Position → Option Suit → ℕ
+solve-size pos _ = pos.now.remaining
+
+-- Searching the rest of the cards from `i` gives the answer. The other lines
+-- say what the values fixed before the loop are.
+abbrev pub solve {𝓁} : solve-given {𝓁, _}
+solve = record {
+  loop-i = λ now.
+    (search now.trump (now.pos.now.remaining - 1) now.pos.now now.best now.i (24 - now.i)
+      ≡ value now.trump now.pos.now.remaining now.pos.now)
+    × (now.bit ≡ 2 ^ now.i)
+    × (now.i ≤ 24)
+    × (now.best ≤ now.pos.now.remaining)
+    × (0 < now.pos.now.remaining)
+    × (now.seat ≡ to_move now.pos.now)
+    × (now.hand ≡ hand_of now.pos.now now.seat)
+    × (now.ours ≡ ours now.pos.now)
+    × (now.led ≡ led_of now.trump now.pos.now)
+    × (now.must ≡ must now.trump now.pos.now);
+  loop-i-measure = λ now. 24 - now.i;
 }
