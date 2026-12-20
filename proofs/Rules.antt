@@ -2,7 +2,7 @@
 -- since each function there computes its definition, they hold of it too.
 
 from RattleGenerated.Prelude use
-    Bool, List, None, Some, false, max, not, refl, true, ℕ, ◌||◌, ◌≡◌, ◌≤◌
+    Bool, List, None, Some, cond, eqb, false, max, not, refl, true, ℕ, ◌||◌, ◌≡◌, ◌≤◌
 from Rattle.pfeffer.types use Card, Clubs, Diamonds, Hearts, Jack, Spades, Suit
 from Rattle.pfeffer.specs use
     any_follows, best_of, effective, follows, legal, partner, power, step_best
@@ -34,28 +34,6 @@ left_bower_power Spades _ = refl
 pub no_trump_jack : (s : Suit) → effective None s Jack ≡ s
 no_trump_jack _ = refl
 
--- ---- Following suit
-
--- A card that follows the led suit may always be played.
-pub following_is_legal :
-    (trump : _) (l : Suit) (hand : List Card) (c : Card)
-    → follows trump l c ≡ true → legal trump hand c (Some l) ≡ true
-following_is_legal _ _ _ _ yes = rw yes refl
-
--- With no card of the led suit, any card may be played.
-pub void_is_free :
-    (trump : _) (l : Suit) (hand : List Card) (c : Card)
-    → any_follows trump l hand ≡ false → legal trump hand c (Some l) ≡ true
-void_is_free trump l _ c none = rw none (or_true (follows trump l c))
-
--- And with a card of the led suit in hand, only such a card may be played.
-pub must_follow :
-    (trump : _) (l : Suit) (hand : List Card) (c : Card)
-    → any_follows trump l hand ≡ true
-    → legal trump hand c (Some l) ≡ true
-    → follows trump l c ≡ true
-must_follow trump l _ c some ok = elim_or_false (follows trump l c) (rw some ok)
-
 -- ---- Two facts about `||`
 
 or_true : (b : Bool) → (b || not false) ≡ true
@@ -64,23 +42,49 @@ or_true false = refl
 
 elim_or_false : (b : Bool) → (b || not true) ≡ true → b ≡ true
 elim_or_false true _ = refl
-elim_or_false false no = no
+elim_or_false false h = h
+
+-- ---- Following suit
+
+-- A card that follows the led suit may always be played.
+pub following_is_legal :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → follows trump l c ≡ true → legal trump hand c (Some l) ≡ true
+following_is_legal _ _ _ _ h = rw h refl
+
+-- With no card of the led suit, any card may be played.
+pub void_is_free :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → any_follows trump l hand ≡ false → legal trump hand c (Some l) ≡ true
+void_is_free trump l _ c h = rw h (or_true (follows trump l c))
+
+-- And with a card of the led suit in hand, only such a card may be played.
+pub must_follow :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → any_follows trump l hand ≡ true
+    → legal trump hand c (Some l) ≡ true
+    → follows trump l c ≡ true
+must_follow trump l _ c h ok = elim_or_false (follows trump l c) (rw h ok)
 
 -- ---- The winner of a trick
 
 -- The power of the card at a position, given the four in play order.
 power_at : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
-power_at p0 _ _ _ 0 = p0
-power_at _ p1 _ _ 1 = p1
-power_at _ _ p2 _ 2 = p2
-power_at _ _ _ p3 _ = p3
+power_at p0 p1 p2 p3 i = cond (eqb i 0) p0 (cond (eqb i 1) p1 (cond (eqb i 2) p2 p3))
 
 -- The card that wins is at least as strong as each card in the trick.
-pub winner_is_strongest :
-    (p0 p1 p2 p3 : ℕ)
-    → (p0 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
-    × (p1 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
-    × (p2 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
-    × (p3 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
+pub winner_beats_lead : (p0 p1 p2 p3 : ℕ) → p0 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3)
 unfolding power_at
-winner_is_strongest p0 p1 p2 p3 = grind
+winner_beats_lead _ _ _ _ = grind
+
+pub winner_beats_second : (p0 p1 p2 p3 : ℕ) → p1 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3)
+unfolding power_at
+winner_beats_second _ _ _ _ = grind
+
+pub winner_beats_third : (p0 p1 p2 p3 : ℕ) → p2 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3)
+unfolding power_at
+winner_beats_third _ _ _ _ = grind
+
+pub winner_beats_fourth : (p0 p1 p2 p3 : ℕ) → p3 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3)
+unfolding power_at
+winner_beats_fourth _ _ _ _ = grind
