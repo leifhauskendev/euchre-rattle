@@ -296,6 +296,7 @@ fn write_all(file: u32, mut bytes: &[u8]) -> Result<(), Errno> {
 // ---- Dealing what a seat can't see
 
 /// A small random number generator, xorshift64.
+#[derive(Drop)]
 struct Random {
     state: u64,
 }
