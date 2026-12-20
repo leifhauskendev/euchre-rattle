@@ -2,7 +2,7 @@
 // rule-of-thumb bot if the engine is missing or its answer isn't usable, so a
 // game never stalls.
 
-import { type Card, type Suit, type Trump, SUITS, effectiveSuit, fullDeck, sameCard } from '../app/src/engine/cards.ts'
+import { type Card, type Suit, type Trump, SUITS, effectiveSuit, fullDeck, sameCard, standing } from '../app/src/engine/cards.ts'
 import {
   type Bid,
   type BidCall,
@@ -241,6 +241,13 @@ export async function pointsPlay(engine: Asker | null, g: Game, voids: Voids, sa
   return legal.reduce((a, b) => ((totals.get(cardText(b)) ?? -1e9) > (totals.get(cardText(a)) ?? -1e9) ? b : a))
 }
 
+/** The bidder's hand after the pfeffer swap with a partner holding `partner`. */
+function swapped(mine: Card[], partner: Card[], trump: Trump): Card[] {
+  const weakest = mine.reduce((a, b) => (standing(b, trump) < standing(a, trump) ? b : a))
+  const best = partner.reduce((a, b) => (standing(b, trump) > standing(a, trump) ? b : a))
+  return [...mine.filter((c) => !sameCard(c, weakest)), best]
+}
+
 /** For one trump, how many tricks the bidder's side takes over sampled deals. */
 async function trickCounts(engine: Asker, g: Game, trump: Trump, alone: boolean, samples: number): Promise<number[] | null> {
   const me = g.turn
@@ -258,9 +265,15 @@ async function trickCounts(engine: Asker, g: Game, trump: Trump, alone: boolean,
     hands[me] = mine
     let k = 0
     for (const s of [0, 1, 2, 3] as Seat[]) {
-      if (s === me || s === out) continue
+      if (s === me) continue
       hands[s] = pool.slice(k, k + 6)
       k += 6
+    }
+    if (out !== null) {
+      // The pfeffer swap, as the game makes it: the bidder passes its weakest
+      // card, and the partner sends back its best, then sits out.
+      hands[me] = swapped(mine, hands[out], trump)
+      hands[out] = []
     }
     return `solve ${positionOf(trump, leader, out, hands, [])}`
   })
