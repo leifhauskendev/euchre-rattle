@@ -3,7 +3,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.pfeffer.crate.given use can_follow-given, follows_in-given, solve-given
 from Rattle.pfeffer.specs use
-    any_follows, follows_from, hand_of, led_of, mask_follows, must, ours, search, to_move, value
+    advance, allowed, any_follows, follows_from, hand_of, led_of, mask_follows, must, ours, reward, search,
+    to_move, value
 from Rattle.pfeffer.types use Position, Suit
 from RattleGenerated.Prelude use Option, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
 from RattleOwnership.References use RefValue
@@ -36,7 +37,9 @@ solve-size pos _ = pos.now.remaining
 abbrev pub solve {𝓁} : solve-given {𝓁, _}
 solve = record {
   loop-i = λ now.
-    (search now.trump (now.pos.now.remaining - 1) now.pos.now now.best now.i (24 - now.i)
+    (search (allowed now.trump now.pos.now) (ours now.pos.now)
+        (λ j. reward now.trump now.pos.now j + value now.trump (now.pos.now.remaining - 1) (advance now.trump now.pos.now j))
+        now.best now.i (24 - now.i)
       ≡ value now.trump now.pos.now.remaining now.pos.now)
     × (now.bit ≡ 2 ^ now.i)
     × (now.i ≤ 24)

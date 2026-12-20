@@ -190,17 +190,17 @@ ours pos = eqb (to_move pos % 2) 0
 abbrev pub pick : Bool → ℕ → ℕ → ℕ
 pick mine best v = cond mine (cond (ltb best v) v best) (cond (ltb v best) v best)
 
--- value trump n pos: the tricks seats 0 and 2 take from here with perfect play,
--- for a position with n cards left. search goes through the cards from i on,
--- k of them, keeping the best value found so far.
-abbrev mutual
-  pub value : Option Suit → ℕ → Position → ℕ
-  value _ zero _ = 0
-  value trump (suc n) pos = search trump n pos (cond (ours pos) 0 (suc n)) 0 24
+-- search ok mine child best i k goes through the cards from i on, k of them,
+-- keeping the best value found so far among the cards `ok` allows, where
+-- `child i` is what playing card i is worth.
+abbrev pub search : (ℕ → Bool) → Bool → (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+search _ _ _ best _ zero = best
+search ok mine child best i (suc k) = search ok mine child (cond (ok i) (pick mine best (child i)) best) (suc i) k
 
-  pub search : Option Suit → ℕ → Position → ℕ → ℕ → ℕ → ℕ
-  search _ _ _ best _ zero = best
-  search trump n pos best i (suc k) =
-      search trump n pos
-        (cond (allowed trump pos i) (pick (ours pos) best (reward trump pos i + value trump n (advance trump pos i))) best)
-        (suc i) k
+-- value trump n pos: the tricks seats 0 and 2 take from here with perfect play,
+-- for a position with n cards left.
+abbrev pub value : Option Suit → ℕ → Position → ℕ
+value _ zero _ = 0
+value trump (suc n) pos =
+    search (allowed trump pos) (ours pos) (λ i. reward trump pos i + value trump n (advance trump pos i))
+      (cond (ours pos) 0 (suc n)) 0 24
