@@ -1,0 +1,15 @@
+-- Facts about the solver's spec that the tactic uses.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from RattleGenerated.Prelude use Option, cond, refl, ◌+◌, ◌≡◌
+from Rattle.pfeffer.types use Position, Suit
+from Rattle.pfeffer.specs use advance, allowed, ours, reward, scan, value
+
+-- One step of `value`, for any count of cards left that isn't zero.
+pub value_step :
+    (trump : Option Suit) (r : ℕ) (pos : Position) → 0 < r
+    → value trump r pos
+      ≡ scan (allowed trump pos) (ours pos) (λ j. reward trump pos j + value trump (r - 1) (advance trump pos j))
+          (cond (ours pos) 0 r) 24
+value_step _ zero _ h = absurd omega
+value_step _ (suc n) _ _ = rw (let e : suc n - 1 ≡ n = omega in e) refl

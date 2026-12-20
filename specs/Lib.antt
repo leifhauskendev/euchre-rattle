@@ -130,14 +130,14 @@ to_move pos = (pos.leader % 4 + pos.played % 4) % 4
 abbrev pub hand_of : Position → ℕ → ℕ
 hand_of pos s = cond (eqb s 0) pos.h0 (cond (eqb s 1) pos.h1 (cond (eqb s 2) pos.h2 pos.h3))
 
--- Whether a card in the hand follows as `led`, scanning cards i onward, k of them.
-abbrev pub follows_from : Option Suit → Suit → ℕ → Bool → ℕ → ℕ → Bool
-follows_from _ _ _ found _ zero = found
-follows_from trump led hand found i (suc k) =
-    follows_from trump led hand (found || (holds hand i && same (card_effective trump (card_at i)) led)) (suc i) k
+-- Whether one of the hand's first i cards follows as `led`.
+abbrev pub follows_upto : Option Suit → Suit → ℕ → ℕ → Bool
+follows_upto _ _ _ zero = false
+follows_upto trump led hand (suc i) =
+    follows_upto trump led hand i || (holds hand i && same (card_effective trump (card_at i)) led)
 
 abbrev pub mask_follows : Option Suit → Suit → ℕ → Bool
-mask_follows trump led hand = follows_from trump led hand false 0 24
+mask_follows trump led hand = follows_upto trump led hand 24
 
 abbrev pub trick_of : Position → ℕ → Trick
 trick_of pos i = record { lead = card_at pos.t0; second = card_at pos.t1; third = card_at pos.t2; fourth = card_at i }
@@ -190,17 +190,17 @@ ours pos = eqb (to_move pos % 2) 0
 abbrev pub pick : Bool → ℕ → ℕ → ℕ
 pick mine best v = cond mine (cond (ltb best v) v best) (cond (ltb v best) v best)
 
--- search ok mine child best i k goes through the cards from i on, k of them,
--- keeping the best value found so far among the cards `ok` allows, where
--- `child i` is what playing card i is worth.
-abbrev pub search : (ℕ → Bool) → Bool → (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
-search _ _ _ best _ zero = best
-search ok mine child best i (suc k) = search ok mine child (cond (ok i) (pick mine best (child i)) best) (suc i) k
+-- scan ok mine child init i: the best value among the first i cards that `ok`
+-- allows, where `child i` is what playing card i is worth, starting from `init`.
+abbrev pub scan : (ℕ → Bool) → Bool → (ℕ → ℕ) → ℕ → ℕ → ℕ
+scan _ _ _ init zero = init
+scan ok mine child init (suc i) =
+    cond (ok i) (pick mine (scan ok mine child init i) (child i)) (scan ok mine child init i)
 
 -- value trump n pos: the tricks seats 0 and 2 take from here with perfect play,
 -- for a position with n cards left.
 abbrev pub value : Option Suit → ℕ → Position → ℕ
 value _ zero _ = 0
 value trump (suc n) pos =
-    search (allowed trump pos) (ours pos) (λ i. reward trump pos i + value trump n (advance trump pos i))
-      (cond (ours pos) 0 (suc n)) 0 24
+    scan (allowed trump pos) (ours pos) (λ i. reward trump pos i + value trump n (advance trump pos i))
+      (cond (ours pos) 0 (suc n)) 24

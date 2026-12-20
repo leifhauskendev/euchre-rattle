@@ -3,6 +3,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 -- Facts about the rules themselves, apart from any code.
 pub mod Rules
+-- Facts about the solver's spec.
+pub mod Solver
 
--- Tries each goal of src/lib.rt that no answer here covers.
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use with_powers
+from Rattle.pfeffer.crate.proofs.Solver use value_step
+
+-- Tries each goal of src/lib.rt that no answer here covers. `with_powers`
+-- holds the default tactic and facts about powers of two, for card bits.
+pub ruleset default_tactic = (with_powers, value_step)
