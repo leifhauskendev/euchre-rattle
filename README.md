@@ -19,8 +19,9 @@ This is step 1 of a larger plan:
 ## Play it
 
 `app/` holds a React table for playing Pfeffer against three bots, with the house rules
-listed in [`app/README.md`](app/README.md). For now its rules are a TypeScript copy of the
-Rattle definitions; it will call the proved engine once that exists.
+listed in [`app/README.md`](app/README.md). Opened from the game server in `server/`, its
+bots use the proved Rattle engine; [`server/README.md`](server/README.md) has the steps for
+running it on Windows with WSL. Opened on its own, the table plays with rule-of-thumb bots.
 
 ## What's here
 

@@ -297,3 +297,48 @@ function score(g: Game): Game {
     log: [...g.log, line, ...(winner === null ? [] : [winner === 0 ? 'Your side wins the game!' : 'Their side wins the game.'])],
   }
 }
+
+// ---- Actions, the same in the browser and on the server
+
+export type Action =
+  | { type: 'call'; call: BidCall }
+  | { type: 'trump'; trump: Trump }
+  | { type: 'give'; card: Card }
+  | { type: 'play'; card: Card }
+  | { type: 'collect' }
+  | { type: 'next' }
+  | { type: 'new' }
+
+export function apply(g: Game, a: Action, rand: () => number = Math.random): Game {
+  switch (a.type) {
+    case 'call':
+      return call(g, a.call)
+    case 'trump':
+      return chooseTrump(g, a.trump)
+    case 'give':
+      return exchange(g, a.card)
+    case 'play':
+      return play(g, a.card)
+    case 'collect':
+      return collect(g)
+    case 'next':
+      return nextHand(g, rand)
+    case 'new':
+      return newGame(rand)
+  }
+}
+
+/** Whether `a` is a move seat 0 may make now. */
+export function yours(g: Game, a: Action): boolean {
+  if (a.type === 'new') return true
+  if (a.type === 'next') return g.phase === 'handDone'
+  if (a.type === 'collect') return false
+  return g.turn === 0
+}
+
+const HIDDEN: Card = { suit: 'C', rank: '9' }
+
+/** The game as seat 0 may see it: the other hands become face-down cards. */
+export function viewFor(g: Game): Game {
+  return { ...g, hands: g.hands.map((h, s) => (s === 0 ? h : h.map(() => HIDDEN))) }
+}

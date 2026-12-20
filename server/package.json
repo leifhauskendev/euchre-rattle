@@ -1,0 +1,17 @@
+{
+  "name": "pfeffer-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts",
+    "test": "tsx test/play.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.21.0",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/ws": "^8.18.0"
+  }
+}

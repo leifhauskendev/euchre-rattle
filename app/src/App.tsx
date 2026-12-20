@@ -1,21 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type Card, type Trump, SUITS, SUIT_NAME, SUIT_SYMBOL, cardId, sameCard } from './engine/cards'
 import {
+  type Action,
   type Game,
   type Seat,
   RULES,
   SEAT_NAME,
   allowedCalls,
+  apply,
   bidName,
-  call,
-  chooseTrump,
-  collect,
-  exchange,
   legalCards,
   newGame,
-  nextHand,
   partnerOf,
-  play,
   teamOf,
 } from './engine/game'
 import { botCall, botGive, botPlay, botTrump } from './engine/bots'
@@ -23,19 +19,19 @@ import { botCall, botGive, botPlay, botTrump } from './engine/bots'
 const BOT_DELAY = 650
 const TRICK_PAUSE = 1300
 
-/** What the computer does next, if it isn't your move. */
-function botStep(g: Game): Game | null {
+/** What the browser's own bots do next, if it isn't your move. */
+function botAction(g: Game): Action | null {
   switch (g.phase) {
     case 'bidding':
-      return g.turn === 0 ? null : call(g, botCall(g))
+      return g.turn === 0 ? null : { type: 'call', call: botCall(g) }
     case 'trump':
-      return g.turn === 0 ? null : chooseTrump(g, botTrump(g))
+      return g.turn === 0 ? null : { type: 'trump', trump: botTrump(g) }
     case 'exchange':
-      return g.turn === 0 ? null : exchange(g, botGive(g))
+      return g.turn === 0 ? null : { type: 'give', card: botGive(g) }
     case 'play':
-      return g.turn === 0 ? null : play(g, botPlay(g))
+      return g.turn === 0 ? null : { type: 'play', card: botPlay(g) }
     case 'trickDone':
-      return collect(g)
+      return { type: 'collect' }
     default:
       return null
   }
@@ -48,28 +44,65 @@ export type Hot = {
 }
 export const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot
 
+/**
+ * The game server, if this page came from one: it holds the game, and its bots
+ * ask the proved Rattle engine. Without one, the page plays on its own, with
+ * rule-of-thumb bots.
+ */
+function useServer(onState: (g: Game) => void): ((a: Action) => void) | null {
+  const [send, setSend] = useState<((a: Action) => void) | null>(null)
+  const latest = useRef(onState)
+  latest.current = onState
+  useEffect(() => {
+    if (!location.protocol.startsWith('http') || location.hostname.endsWith('claude.ai')) return
+    let ws: WebSocket
+    try {
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+    } catch {
+      return
+    }
+    ws.onopen = () => setSend(() => (a: Action) => ws.send(JSON.stringify(a)))
+    ws.onmessage = (e) => {
+      try {
+        const m = JSON.parse(e.data)
+        if (m.type === 'state') latest.current(m.game)
+      } catch {
+        // Not a message from the game server.
+      }
+    }
+    ws.onclose = () => setSend(null)
+    return () => ws.close()
+  }, [])
+  return send
+}
+
 export default function App({ saved }: { saved?: Game }) {
   // A game in progress survives the page being republished.
   const [game, setGame] = useState<Game>(() => saved ?? newGame())
+  const server = useServer(setGame)
 
   useEffect(() => {
     hot?.snapshot?.(() => ({ game }))
   }, [game])
 
   useEffect(() => {
-    const step = botStep(game)
-    if (!step) return
-    const id = setTimeout(() => setGame(step), game.phase === 'trickDone' ? TRICK_PAUSE : BOT_DELAY)
+    if (server) return
+    const a = botAction(game)
+    if (!a) return
+    const id = setTimeout(() => setGame(apply(game, a)), game.phase === 'trickDone' ? TRICK_PAUSE : BOT_DELAY)
     return () => clearTimeout(id)
-  }, [game])
+  }, [game, server])
+
+  const act = (a: Action) => (server ? server(a) : setGame(apply(game, a)))
 
   return (
     <div className="app">
       <Scoreboard g={game} />
       <TableView g={game} />
-      <Controls g={game} set={setGame} />
-      <HandView g={game} set={setGame} />
+      <Controls g={game} act={act} />
+      <HandView g={game} act={act} />
       <Log g={game} />
+      <p className="mode">{server ? 'Bots: the proved Rattle engine' : 'Bots: offline rules of thumb'}</p>
     </div>
   )
 }
@@ -164,7 +197,7 @@ function TableView({ g }: { g: Game }) {
   )
 }
 
-function Controls({ g, set }: { g: Game; set: (g: Game) => void }) {
+function Controls({ g, act }: { g: Game; act: (a: Action) => void }) {
   const yours = g.turn === 0
   if (g.phase === 'bidding' && yours) {
     const stuck = g.dealer === 0 && g.high === null
@@ -173,7 +206,7 @@ function Controls({ g, set }: { g: Game; set: (g: Game) => void }) {
         <p>{stuck ? "Everyone passed, so you're stuck: bid at least 4." : 'Your bid:'}</p>
         <div className="buttons">
           {allowedCalls(g).map((c) => (
-            <button key={String(c)} className={c === 'pass' ? 'secondary' : ''} onClick={() => set(call(g, c))}>
+            <button key={String(c)} className={c === 'pass' ? 'secondary' : ''} onClick={() => act({ type: 'call', call: c })}>
               {c === 'pass' ? 'Pass' : c === 'pfeffer' ? 'Pfeffer' : c}
             </button>
           ))}
@@ -188,7 +221,7 @@ function Controls({ g, set }: { g: Game; set: (g: Game) => void }) {
         <p>You won the bid. Name trump:</p>
         <div className="buttons">
           {options.map((t) => (
-            <button key={String(t)} className={t === 'D' || t === 'H' ? 'red' : ''} onClick={() => set(chooseTrump(g, t))}>
+            <button key={String(t)} className={t === 'D' || t === 'H' ? 'red' : ''} onClick={() => act({ type: 'trump', trump: t })}>
               {t ? `${SUIT_SYMBOL[t]} ${SUIT_NAME[t]}` : 'No-trump'}
             </button>
           ))}
@@ -226,10 +259,10 @@ function Controls({ g, set }: { g: Game; set: (g: Game) => void }) {
         {g.phase === 'gameOver' ? (
           <>
             <p className="final">{g.winner === 0 ? 'Your side wins the game!' : 'Their side wins the game.'}</p>
-            <button onClick={() => set(newGame())}>New game</button>
+            <button onClick={() => act({ type: 'new' })}>New game</button>
           </>
         ) : (
-          <button onClick={() => set(nextHand(g))}>Next hand</button>
+          <button onClick={() => act({ type: 'next' })}>Next hand</button>
         )}
       </section>
     )
@@ -253,7 +286,7 @@ function Controls({ g, set }: { g: Game; set: (g: Game) => void }) {
   )
 }
 
-function HandView({ g, set }: { g: Game; set: (g: Game) => void }) {
+function HandView({ g, act }: { g: Game; act: (a: Action) => void }) {
   const hand = g.hands[0]
   const playing = g.phase === 'play' && g.turn === 0
   const giving = g.phase === 'exchange' && g.turn === 0
@@ -266,7 +299,7 @@ function HandView({ g, set }: { g: Game; set: (g: Game) => void }) {
           key={cardId(c)}
           className={`hand-card ${playing || giving ? (usable(c) ? 'playable' : 'blocked') : ''}`}
           disabled={!usable(c)}
-          onClick={() => set(giving ? exchange(g, c) : play(g, c))}
+          onClick={() => act(giving ? { type: 'give', card: c } : { type: 'play', card: c })}
         >
           <CardFace card={c} />
         </button>
