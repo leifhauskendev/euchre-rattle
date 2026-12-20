@@ -15,6 +15,7 @@ pub ruleset default_tactic = (with_powers, scan_step, value_step)
 
 from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
 from native.Bits use two-pow-lt-two-pow
+from RattleGenerated.Prelude use ◌<◌, ◌^◌
 
 -- `bit` is 2 ^ i with i below 24, so doubling it stays far below 2 ^ 32.
 pub solve-overflow_mul-bit {𝓁} : solve-overflow_mul-bit-goal {𝓁}
