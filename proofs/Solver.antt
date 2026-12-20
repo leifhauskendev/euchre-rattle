@@ -1,9 +1,9 @@
 -- Facts about the solver's spec that the tactic uses.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
-from RattleGenerated.Prelude use Option, cond, refl, ◌+◌, ◌≡◌
+from RattleGenerated.Prelude use Bool, Option, cond, refl, ◌+◌, ◌≡◌
 from Rattle.pfeffer.types use Position, Suit
-from Rattle.pfeffer.specs use advance, allowed, ours, reward, scan, value
+from Rattle.pfeffer.specs use advance, allowed, ours, pick, reward, scan, value
 
 -- One step of `value`, for any count of cards left that isn't zero.
 pub value_step :
@@ -13,3 +13,10 @@ pub value_step :
           (cond (ours pos) 0 r) 24
 value_step _ zero _ h = absurd omega
 value_step _ (suc n) _ _ = rw (let e : suc n - 1 ≡ n = omega in e) refl
+
+-- One step of `scan`, with the count written `i + 1` as the code has it.
+pub scan_step :
+    (ok : ℕ → Bool) (mine : Bool) (child : ℕ → ℕ) (init i : ℕ)
+    → scan ok mine child init (i + 1)
+      ≡ cond (ok i) (pick mine (scan ok mine child init i) (child i)) (scan ok mine child init i)
+scan_step _ _ _ _ i = rw (let e : i + 1 ≡ suc i = omega in e) refl

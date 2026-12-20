@@ -7,8 +7,8 @@ pub mod Rules
 pub mod Solver
 
 from Rattle.core.specs.Lemmas.Auto use with_powers
-from Rattle.pfeffer.crate.proofs.Solver use value_step
+from Rattle.pfeffer.crate.proofs.Solver use scan_step, value_step
 
 -- Tries each goal of src/lib.rt that no answer here covers. `with_powers`
 -- holds the default tactic and facts about powers of two, for card bits.
-pub ruleset default_tactic = (with_powers, value_step)
+pub ruleset default_tactic = (with_powers, scan_step, value_step)

@@ -6,7 +6,7 @@ from Rattle.pfeffer.specs use
     advance, allowed, any_follows, follows_upto, hand_of, led_of, must, ours, reward, scan, to_move,
     value
 from Rattle.pfeffer.types use Position, Suit
-from RattleGenerated.Prelude use Option, cond, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use Option, cond, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
 from RattleOwnership.References use RefValue
 
 -- `found` says whether a card seen so far follows, and `c-iterator` is the rest of the hand.
@@ -27,9 +27,13 @@ follows_in = record {
   loop-i-measure = λ now. 24 - now.i;
 }
 
--- Each call has one card fewer to play, so the search ends.
+-- `solve` and `child` call each other, and each call of `solve` from `child`
+-- has one card fewer to play, so the search ends.
 abbrev pub solve-size : RefValue Position → Option Suit → ℕ
-solve-size pos _ = pos.now.remaining
+solve-size pos _ = 2 * pos.now.remaining + 1
+
+abbrev pub child-size : RefValue Position → ℕ → ℕ → Option Suit → ℕ
+child-size pos _ _ _ = 2 * pos.now.remaining
 
 -- `best` is the best value among the cards before `i`. The other lines say
 -- what the values fixed before the loop are.

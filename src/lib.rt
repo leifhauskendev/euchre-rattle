@@ -383,6 +383,40 @@ pub fn advance(pos: &Position, i: u8, bit: u32, trump: Option<Suit>) -> Position
     }
 }
 
+/// Whether the seat to move may play card `i`. `hand`, `must` and `led` are
+/// that seat's hand, whether it has to follow suit, and the suit led.
+pub fn allowed(pos: &Position, i: u8, bit: u32, hand: u32, must: bool, led: Suit, trump: Option<Suit>) -> bool
+    requires { bit ≡ 2 ^ i }
+    requires { hand ≡ specs.hand_of pos.now (specs.to_move pos.now) }
+    requires { must ≡ specs.must trump pos.now }
+    requires { led ≡ specs.led_of trump pos.now }
+    ensures { result ≡ specs.allowed trump pos.now i }
+{
+    (hand & bit) != 0 && (!must || same_suit(effective_suit(card_of(i), trump), led))
+}
+
+/// What playing card `i` is worth: the trick it may complete, and what
+/// perfect play takes after it.
+pub fn child(pos: &Position, i: u8, bit: u32, trump: Option<Suit>) -> u8
+    requires { 0 < pos.now.remaining }
+    requires { bit ≡ 2 ^ i }
+    ensures value { result ≡ specs.reward trump pos.now i + specs.value trump (pos.now.remaining - 1) (specs.advance trump pos.now i) }
+    ensures bound { result ≤ pos.now.remaining }
+{
+    reward(pos, i, trump) + solve(&advance(pos, i, bit, trump), trump)
+}
+
+/// The larger of `best` and `v` for seats 0 and 2, and the smaller for 1 and 3.
+pub fn pick(mine: bool, best: u8, v: u8) -> u8
+    ensures { result ≡ specs.pick mine best v }
+{
+    if mine {
+        if best < v { v } else { best }
+    } else {
+        if v < best { v } else { best }
+    }
+}
+
 /// How many of the remaining tricks seats 0 and 2 take with perfect play on
 /// both sides. Seats 0 and 2 play for the most, and seats 1 and 3 the fewest.
 pub fn solve(pos: &Position, trump: Option<Suit>) -> u8
@@ -401,13 +435,8 @@ pub fn solve(pos: &Position, trump: Option<Suit>) -> u8
     let mut i: u8 = 0;
     let mut bit: u32 = 1;
     while i < 24 {
-        if (hand & bit) != 0 && (!must || same_suit(effective_suit(card_of(i), trump), led)) {
-            let v = reward(pos, i, trump) + solve(&advance(pos, i, bit, trump), trump);
-            best = if ours {
-                if best < v { v } else { best }
-            } else {
-                if v < best { v } else { best }
-            };
+        if allowed(pos, i, bit, hand, must, led, trump) {
+            best = pick(ours, best, child(pos, i, bit, trump));
         }
         i += 1;
         bit = bit * 2;
