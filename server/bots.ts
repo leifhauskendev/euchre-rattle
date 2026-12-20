@@ -2,19 +2,23 @@
 // rule-of-thumb bot if the engine is missing or its answer isn't usable, so a
 // game never stalls.
 
-import { type Card, type Suit, type Trump, SUITS, effectiveSuit } from '../app/src/engine/cards.ts'
+import { type Card, type Suit, type Trump, SUITS, effectiveSuit, fullDeck, sameCard } from '../app/src/engine/cards.ts'
 import {
   type Bid,
   type BidCall,
   type Game,
   type Seat,
+  type Team,
   allowedCalls,
+  handPoints,
   legalCards,
+  teamOf,
   ledSuit,
   next,
   partnerOf,
 } from '../app/src/engine/game.ts'
 import { botCall, botGive, botPlay, botTrump } from '../app/src/engine/bots.ts'
+import { bidName } from '../app/src/engine/game.ts'
 /** Anything that answers engine commands: one process or a pool of them. */
 export type Asker = { ask(command: string): Promise<string> }
 
@@ -149,3 +153,183 @@ export async function engineTrump(engine: Asker | null, g: Game): Promise<Trump>
 }
 
 export const engineGive = (g: Game): Card => botGive(g)
+
+// ---- Playing and bidding for points
+//
+// The engine counts tricks. Pfeffer scores points, which aren't the same: for a
+// side that bid 4 the fourth trick is worth far more than the fifth, and a
+// side that takes no trick at all loses 5. So the bots below deal the hidden
+// cards themselves, ask the engine for the exact tricks each card or trump
+// leads to in each deal, and score those tricks as points. The engine's answers
+// still come from its proved functions: `best` lists only cards the seat may
+// play, with their exact values.
+
+/** A random whole number below n. */
+const below = (n: number) => Math.floor(Math.random() * n)
+
+function shuffle<T>(xs: T[]): T[] {
+  const a = [...xs]
+  for (let k = a.length - 1; k > 0; k--) {
+    const j = below(k + 1)
+    ;[a[k], a[j]] = [a[j], a[k]]
+  }
+  return a
+}
+
+/**
+ * The hands of the seats other than `me` dealt again from the same cards: each
+ * seat keeps its count, and doesn't get a suit it has shown it has none of,
+ * where that's possible.
+ */
+export function redeal(g: Game, me: Seat, voids: Voids): Card[][] {
+  const pool = g.hands.flatMap((h, s) => (s === me ? [] : h))
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const strict = attempt < 50
+    const hands: Card[][] = g.hands.map((h, s) => (s === me ? h : []))
+    const room = g.hands.map((h, s) => (s === me ? 0 : h.length))
+    let fine = true
+    for (const c of shuffle(pool)) {
+      const suit = effectiveSuit(c, g.trump)
+      const options = [0, 1, 2, 3].filter((t) => room[t] > 0 && (!strict || !voids[t].has(suit)))
+      if (options.length === 0) {
+        fine = false
+        break
+      }
+      const t = options[below(options.length)]
+      hands[t].push(c)
+      room[t]--
+    }
+    if (fine) return hands
+  }
+  return g.hands
+}
+
+/** The points margin, for `team`, when seats 0 and 2 end the hand with `tricks0` tricks. */
+function margin(bid: Bid, bidTeam: Team, tricks0: number, team: Team): number {
+  const tricks: [number, number] = [tricks0, 6 - tricks0]
+  const { points } = handPoints(bid, bidTeam, tricks)
+  return team === 0 ? points[0] - points[1] : points[1] - points[0]
+}
+
+const positionOf = (trump: Trump, leader: Seat, out: Seat | null, hands: Card[][], trick: Card[]) =>
+  [trumpText(trump), String(leader), out === null ? '-' : String(out), ...hands.map(handText), ...(trick.length ? [trick.map(cardText).join('')] : [])].join(' ')
+
+/** Plays the card with the best average points margin over sampled deals. */
+export async function pointsPlay(engine: Asker | null, g: Game, voids: Voids, samples = samplesFor(g)): Promise<Card> {
+  const legal = legalCards(g)
+  if (legal.length === 1) return legal[0]
+  if (!engine || !g.high) return enginePlay(engine, g, voids)
+  const me = g.turn
+  const team = teamOf(me)
+  const { bid, seat: bidder } = g.high
+  const leader = g.trick.length > 0 ? g.trick[0].seat : g.turn
+  const trick = g.trick.map((p) => p.card)
+  const deals = Array.from({ length: samples }, () => redeal(g, me, voids))
+  const answers = await Promise.all(deals.map((hands) => engine.ask(`best ${positionOf(g.trump, leader, g.sittingOut, hands, trick)}`)))
+  const totals = new Map<string, number>()
+  let usable = 0
+  for (const answer of answers) {
+    const values = new Map(answer.trim().split(/\s+/).map((w) => w.split(':') as [string, string]))
+    if (!legal.every((c) => values.has(cardText(c)))) continue
+    usable++
+    for (const c of legal) {
+      const future = Number(values.get(cardText(c)))
+      totals.set(cardText(c), (totals.get(cardText(c)) ?? 0) + margin(bid, teamOf(bidder), g.tricks[0] + future, team))
+    }
+  }
+  if (usable === 0) return enginePlay(engine, g, voids)
+  return legal.reduce((a, b) => ((totals.get(cardText(b)) ?? -1e9) > (totals.get(cardText(a)) ?? -1e9) ? b : a))
+}
+
+/** For one trump, how many tricks the bidder's side takes over sampled deals. */
+async function trickCounts(engine: Asker, g: Game, trump: Trump, alone: boolean, samples: number): Promise<number[] | null> {
+  const me = g.turn
+  const mine = g.hands[me]
+  const partner = partnerOf(me)
+  const out = alone ? partner : null
+  // Trump hands are led from the left of the dealer; no-trump from the right of
+  // the bidder. Never by the seat sitting out.
+  let leader: Seat = trump === null ? (((me + 3) % 4) as Seat) : next(g.dealer)
+  if (leader === out) leader = next(leader)
+  const unseen = fullDeck().filter((c) => !mine.some((m) => sameCard(m, c)))
+  const commands = Array.from({ length: samples }, () => {
+    const pool = shuffle(unseen)
+    const hands: Card[][] = [[], [], [], []]
+    hands[me] = mine
+    let k = 0
+    for (const s of [0, 1, 2, 3] as Seat[]) {
+      if (s === me || s === out) continue
+      hands[s] = pool.slice(k, k + 6)
+      k += 6
+    }
+    return `solve ${positionOf(trump, leader, out, hands, [])}`
+  })
+  const answers = await Promise.all(commands.map((c) => engine.ask(c)))
+  const counts = answers.map((a) => Number(a))
+  if (counts.some((n) => !Number.isFinite(n))) return null
+  // `solve` counts seats 0 and 2.
+  return counts.map((n) => (teamOf(me) === 0 ? n : 6 - n))
+}
+
+/** The expected points margin for the bidder's side, bidding `bid` with these trick counts. */
+const expected = (bid: Bid, team: Team, mineCounts: number[]) =>
+  mineCounts.reduce((sum, t) => sum + margin(bid, team, team === 0 ? t : 6 - t, team), 0) / mineCounts.length
+
+type Plan = { call: BidCall; trump: Trump; value: number }
+
+/**
+ * What passing is worth, as a points margin. When the partner holds the bid,
+ * passing keeps a contract that's usually worth a point or so. Otherwise the
+ * other side usually takes the bid, and its defenders lose a couple of points.
+ */
+const passValue = (g: Game, team: Team) => (g.high && teamOf(g.high.seat) === team ? 1 : -1.5)
+const PLAN_SAMPLES = 40
+
+async function plan(engine: Asker, g: Game): Promise<Plan | null> {
+  const me = g.turn
+  const team = teamOf(me)
+  const allowed = allowedCalls(g)
+  const counts = await Promise.all(TRUMPS.map((t) => trickCounts(engine, g, t, false, PLAN_SAMPLES)))
+  let best: Plan = { call: 'pass', trump: null, value: allowed.includes('pass') ? passValue(g, team) : -Infinity }
+  TRUMPS.forEach((trump, k) => {
+    const c = counts[k]
+    if (!c) return
+    for (const call of allowed) {
+      if (call === 'pass' || call === 'pfeffer') continue
+      const value = expected(call, team, c)
+      if (value > best.value) best = { call, trump, value }
+    }
+  })
+  if (allowed.includes('pfeffer')) {
+    // Alone, with the trump that's best for the side, it needs all six tricks.
+    const order = TRUMPS.map((t, k) => ({ t, mean: counts[k] ? counts[k]!.reduce((a, b) => a + b, 0) / counts[k]!.length : 0 }))
+    const top = order.reduce((a, b) => (b.mean > a.mean ? b : a)).t
+    const alone = await trickCounts(engine, g, top, true, PLAN_SAMPLES)
+    if (alone) {
+      const value = expected('pfeffer', team, alone)
+      if (value > best.value) best = { call: 'pfeffer', trump: top, value }
+    }
+  }
+  return best.value === -Infinity ? null : best
+}
+
+const plans2 = new Map<string, Promise<Plan | null>>()
+const plan2Key = (g: Game) => `${g.turn}:${g.dealer}:${handText(g.hands[g.turn])}:${g.high ? `${g.high.seat}${bidName(g.high.bid)}` : '-'}`
+const chosenTrump = new Map<string, Trump>()
+
+export async function pointsCall(engine: Asker | null, g: Game): Promise<BidCall> {
+  if (!engine) return botCall(g)
+  const key = plan2Key(g)
+  if (!plans2.has(key)) plans2.set(key, plan(engine, g))
+  const p = await plans2.get(key)!
+  if (plans2.size > 200) plans2.clear()
+  if (!p) return engineCall(engine, g)
+  if (p.call !== 'pass') chosenTrump.set(`${g.turn}:${handText(g.hands[g.turn])}`, p.trump)
+  return p.call
+}
+
+export async function pointsTrump(engine: Asker | null, g: Game): Promise<Trump> {
+  const planned = chosenTrump.get(`${g.turn}:${handText(g.hands[g.turn])}`)
+  if (planned !== undefined) return planned
+  return engineTrump(engine, g)
+}

@@ -12,7 +12,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { type Action, type Game, apply, newGame, viewFor, yours } from '../app/src/engine/game.ts'
 import { availableParallelism } from 'node:os'
 import { startPool } from './engine.ts'
-import { type Asker, type Voids, engineCall, engineGive, enginePlay, engineTrump, noVoids, noteVoid, prepareBids } from './bots.ts'
+import { type Asker, type Voids, engineGive, noVoids, noteVoid, pointsCall, pointsPlay, pointsTrump } from './bots.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT ?? 8080)
@@ -31,13 +31,13 @@ async function botMove(engine: Asker | null, g: Game, voids: Voids): Promise<Act
   if (g.turn === 0) return null
   switch (g.phase) {
     case 'bidding':
-      return { type: 'call', call: await engineCall(engine, g) }
+      return { type: 'call', call: await pointsCall(engine, g) }
     case 'trump':
-      return { type: 'trump', trump: await engineTrump(engine, g) }
+      return { type: 'trump', trump: await pointsTrump(engine, g) }
     case 'exchange':
       return { type: 'give', card: engineGive(g) }
     case 'play':
-      return { type: 'play', card: await enginePlay(engine, g, voids) }
+      return { type: 'play', card: await pointsPlay(engine, g, voids) }
     default:
       return null
   }
@@ -53,7 +53,6 @@ class Table {
     private socket: WebSocket,
     private engine: Asker | null,
   ) {
-    prepareBids(this.engine, this.game)
     this.send()
     void this.run()
   }
@@ -70,7 +69,6 @@ class Table {
     this.game = apply(this.game, a)
     if (this.game.phase === 'bidding' && before !== 'bidding') {
       this.voids = noVoids()
-      prepareBids(this.engine, this.game)
     }
   }
 
