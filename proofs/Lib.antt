@@ -12,3 +12,12 @@ from Rattle.pfeffer.crate.proofs.Solver use scan_step, value_step
 -- Tries each goal of src/lib.rt that no answer here covers. `with_powers`
 -- holds the default tactic and facts about powers of two, for card bits.
 pub ruleset default_tactic = (with_powers, scan_step, value_step)
+
+from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
+from native.Bits use two-pow-lt-two-pow
+
+-- `bit` is 2 ^ i with i below 24, so doubling it stays far below 2 ^ 32.
+pub solve-overflow_mul-bit {𝓁} : solve-overflow_mul-bit-goal {𝓁}
+solve-overflow_mul-bit known =
+    let small : 2 ^ known.loop-i.i < 2 ^ 24 = two-pow-lt-two-pow known.loop-i.i 24 known.loop-i-test.is in
+    grind (known.loop-i.invariant.1, small)
