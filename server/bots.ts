@@ -7,6 +7,7 @@ import {
   type Bid,
   type BidCall,
   type Game,
+  type Seat,
   allowedCalls,
   legalCards,
   ledSuit,
@@ -14,7 +15,8 @@ import {
   partnerOf,
 } from '../app/src/engine/game.ts'
 import { botCall, botGive, botPlay, botTrump } from '../app/src/engine/bots.ts'
-import type { Engine } from './engine.ts'
+/** Anything that answers engine commands: one process or a pool of them. */
+export type Asker = { ask(command: string): Promise<string> }
 
 /** For each seat, the suits it has shown it has none of, by not following suit. */
 export type Voids = Set<Suit>[]
@@ -49,7 +51,7 @@ function samplesFor(g: Game): number {
 
 const seed = () => Math.floor(Math.random() * 1_000_000_000)
 
-export async function enginePlay(engine: Engine | null, g: Game, voids: Voids): Promise<Card> {
+export async function enginePlay(engine: Asker | null, g: Game, voids: Voids): Promise<Card> {
   if (engine) {
     const answer = await engine.ask(`choose ${samplesFor(g)} ${seed()} ${voidsText(voids)} ${positionText(g)}`)
     const card = legalCards(g).find((c) => cardText(c) === answer.trim())
@@ -63,32 +65,67 @@ const TRUMPS: Trump[] = [...SUITS, null]
 /** What each trump is worth to the seat bidding, from the engine, in tricks. */
 type Worth = { trump: Trump; tricks: number; alone: number }
 
-async function worth(engine: Engine, g: Game): Promise<Worth[] | null> {
-  const seat = g.turn
-  const hand = handText(g.hands[seat])
-  const lead = next(g.dealer)
+async function worth(engine: Asker, g: Game): Promise<Worth[] | null> {
+  return worthFor(engine, g.hands[g.turn], g.turn, g.dealer)
+}
+
+/**
+ * What each trump is worth to `seat` with `cards`, if the dealer is `dealer`.
+ * The five trumps are asked at once, then playing alone with the best one.
+ */
+async function worthFor(engine: Asker, cards: Card[], seat: Seat, dealer: Seat): Promise<Worth[] | null> {
+  const hand = handText(cards)
+  const lead = next(dealer)
+  const answers = await Promise.all(
+    TRUMPS.map((trump) => engine.ask(`bidvalue ${BID_SAMPLES} ${seed()} ${trumpText(trump)} ${lead} ${seat} - ${hand}`)),
+  )
   const out: Worth[] = []
-  for (const trump of TRUMPS) {
-    const a = await engine.ask(`bidvalue 30 ${seed()} ${trumpText(trump)} ${lead} ${seat} - ${hand}`)
-    const tricks = Number(a) / 100
+  for (let k = 0; k < TRUMPS.length; k++) {
+    const tricks = Number(answers[k]) / 100
     if (!Number.isFinite(tricks)) return null
-    out.push({ trump, tricks, alone: 0 })
+    out.push({ trump: TRUMPS[k], tricks, alone: 0 })
   }
   const best = out.reduce((a, b) => (b.tricks > a.tricks ? b : a))
   const partner = partnerOf(seat)
   const aloneLead = lead === partner ? next(lead) : lead
-  const a = await engine.ask(`bidvalue 30 ${seed()} ${trumpText(best.trump)} ${aloneLead} ${seat} ${partner} ${hand}`)
+  const a = await engine.ask(`bidvalue ${BID_SAMPLES} ${seed()} ${trumpText(best.trump)} ${aloneLead} ${seat} ${partner} ${hand}`)
   best.alone = Number(a) / 100
   if (!Number.isFinite(best.alone)) best.alone = 0
   return out
 }
 
+const BID_SAMPLES = 24
+
+/** Bid evaluations already asked for, by seat and hand, so a bot's turn can use them. */
+const pending = new Map<string, Promise<Worth[] | null>>()
+const pendingKey = (seat: Seat, cards: Card[]) => `${seat}:${handText(cards)}`
+
+/**
+ * Starts working out the three bots' bids as soon as the cards are dealt, all
+ * at once, so the answers are ready or nearly so when each bot's turn comes.
+ */
+export function prepareBids(engine: Asker | null, g: Game) {
+  if (!engine || g.phase !== 'bidding') return
+  for (const seat of [1, 2, 3] as Seat[]) {
+    const key = pendingKey(seat, g.hands[seat])
+    if (!pending.has(key)) pending.set(key, worthFor(engine, g.hands[seat], seat, g.dealer))
+  }
+  if (pending.size > 60) {
+    for (const key of [...pending.keys()].slice(0, pending.size - 30)) pending.delete(key)
+  }
+}
+
+async function worthNow(engine: Asker, g: Game): Promise<Worth[] | null> {
+  const key = pendingKey(g.turn, g.hands[g.turn])
+  return (await pending.get(key)) ?? worth(engine, g)
+}
+
 /** The trump each bot settled on while bidding, for when it names trump. */
 const plans = new Map<string, Trump>()
 
-export async function engineCall(engine: Engine | null, g: Game): Promise<BidCall> {
+export async function engineCall(engine: Asker | null, g: Game): Promise<BidCall> {
   const allowed = allowedCalls(g)
-  const w = engine ? await worth(engine, g) : null
+  const w = engine ? await worthNow(engine, g) : null
   if (!w) return botCall(g)
   const best = w.reduce((a, b) => (b.tricks > a.tricks ? b : a))
   plans.set(handText(g.hands[g.turn]), best.trump)
@@ -101,7 +138,7 @@ export async function engineCall(engine: Engine | null, g: Game): Promise<BidCal
   return allowed.includes('pass') ? 'pass' : allowed[0]
 }
 
-export async function engineTrump(engine: Engine | null, g: Game): Promise<Trump> {
+export async function engineTrump(engine: Asker | null, g: Game): Promise<Trump> {
   const planned = plans.get(handText(g.hands[g.turn]))
   if (planned !== undefined) return planned
   if (engine) {

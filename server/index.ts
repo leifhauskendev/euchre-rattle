@@ -10,8 +10,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { type Action, type Game, apply, newGame, viewFor, yours } from '../app/src/engine/game.ts'
-import { startEngine, type Engine } from './engine.ts'
-import { type Voids, engineCall, engineGive, enginePlay, engineTrump, noVoids, noteVoid } from './bots.ts'
+import { availableParallelism } from 'node:os'
+import { startPool } from './engine.ts'
+import { type Asker, type Voids, engineCall, engineGive, enginePlay, engineTrump, noVoids, noteVoid, prepareBids } from './bots.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT ?? 8080)
@@ -25,7 +26,7 @@ const TRICK_PAUSE = Number(process.env.TRICK_PAUSE ?? 1300)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** The next move by a bot, or null when it's seat 0's turn or the hand is over. */
-async function botMove(engine: Engine | null, g: Game, voids: Voids): Promise<Action | null> {
+async function botMove(engine: Asker | null, g: Game, voids: Voids): Promise<Action | null> {
   if (g.phase === 'trickDone') return { type: 'collect' }
   if (g.turn === 0) return null
   switch (g.phase) {
@@ -50,8 +51,9 @@ class Table {
 
   constructor(
     private socket: WebSocket,
-    private engine: Engine | null,
+    private engine: Asker | null,
   ) {
+    prepareBids(this.engine, this.game)
     this.send()
     void this.run()
   }
@@ -66,7 +68,10 @@ class Table {
     if (a.type === 'play') noteVoid(this.voids, this.game, a.card)
     const before = this.game.phase
     this.game = apply(this.game, a)
-    if (this.game.phase === 'bidding' && before !== 'bidding') this.voids = noVoids()
+    if (this.game.phase === 'bidding' && before !== 'bidding') {
+      this.voids = noVoids()
+      prepareBids(this.engine, this.game)
+    }
   }
 
   /** Plays the bots until it's seat 0's turn. */
@@ -107,8 +112,10 @@ class Table {
   }
 }
 
-const engine = startEngine(ENGINE)
-console.log(engine ? `Engine: ${ENGINE}` : `No engine at ${ENGINE}: the bots will use rules of thumb`)
+// One engine process per core, leaving one for everything else, up to 8.
+const PROCESSES = Number(process.env.PFEFFER_PROCESSES ?? Math.min(8, Math.max(1, availableParallelism() - 1)))
+const engine = startPool(ENGINE, PROCESSES)
+console.log(engine ? `Engine: ${ENGINE}, ${engine.size} processes` : `No engine at ${ENGINE}: the bots will use rules of thumb`)
 
 const server = createServer((req, res) => {
   if (req.url === '/' || req.url === '/index.html') {

@@ -39,3 +39,39 @@ export class Engine {
 export function startEngine(path: string): Engine | null {
   return existsSync(path) ? new Engine(path) : null
 }
+
+/**
+ * Several engine processes, so questions that don't depend on each other run at
+ * the same time on different cores. Each question goes to the least busy one.
+ */
+export class EnginePool {
+  private engines: Engine[]
+  private load: number[]
+
+  constructor(path: string, size: number) {
+    this.engines = Array.from({ length: size }, () => new Engine(path))
+    this.load = this.engines.map(() => 0)
+  }
+
+  get size(): number {
+    return this.engines.length
+  }
+
+  async ask(command: string): Promise<string> {
+    let k = 0
+    for (let j = 1; j < this.engines.length; j++) {
+      if (this.engines[j].running && (this.load[j] < this.load[k] || !this.engines[k].running)) k = j
+    }
+    this.load[k]++
+    try {
+      return await this.engines[k].ask(command)
+    } finally {
+      this.load[k]--
+    }
+  }
+}
+
+/** A pool at `path`, with one process per spare core, or null if there's no program there. */
+export function startPool(path: string, size: number): EnginePool | null {
+  return existsSync(path) ? new EnginePool(path, Math.max(1, size)) : null
+}
