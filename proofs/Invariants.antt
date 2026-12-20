@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
+use Rattle.pfeffer.crate.given as given
 from Rattle.pfeffer.crate.given use can_follow-given, follows_in-given, solve-given, window-given
 from Rattle.pfeffer.specs use
     advance, allowed, any_follows, clamp, edge_of, follows_upto, hand_of, led_of, must, ours, reward, scan, to_move,
@@ -55,12 +56,16 @@ solve = record {
   loop-i-measure = λ now. 24 - now.i;
 }
 
--- `window` and `child_window` call each other the same way.
+-- `window` calls `narrow`, which calls `child_window`, which calls `window`
+-- with one card fewer, so each call's size falls.
 abbrev pub window-size : RefValue Position → Option Suit → ℕ → ℕ → ℕ
-window-size pos _ _ _ = 2 * pos.now.remaining + 1
+window-size pos _ _ _ = 3 * pos.now.remaining + 2
+
+abbrev pub narrow-size {𝓁} : given.narrow-size-type {𝓁}
+narrow-size pos _ _ _ _ _ _ _ _ _ _ = 3 * pos.now.remaining + 1
 
 abbrev pub child_window-size : RefValue Position → ℕ → ℕ → Option Suit → ℕ → ℕ → ℕ
-child_window-size pos _ _ _ _ _ = 2 * pos.now.remaining
+child_window-size pos _ _ _ _ _ = 3 * pos.now.remaining
 
 -- `edge` is the end of the window that the seat to move pushes, after the
 -- cards before `i`. The other lines say what the values fixed before the loop are.

@@ -532,14 +532,14 @@ pub fn narrow(
     pos: &Position, i: u8, bit: u32, hand: u32, must: bool, led: Suit, ours: bool,
     trump: Option<Suit>, lo: u8, hi: u8, edge: u8,
 ) -> u8
-    requires { 0 < pos.now.remaining }
-    requires { bit ≡ 2 ^ i }
-    requires { lo ≤ hi }
-    requires { hand ≡ specs.hand_of pos.now (specs.to_move pos.now) }
-    requires { must ≡ specs.must trump pos.now }
-    requires { led ≡ specs.led_of trump pos.now }
-    requires { ours ≡ specs.ours pos.now }
-    requires { edge ≡ specs.edge_of trump pos.now lo hi i }
+    requires left { 0 < pos.now.remaining }
+    requires bit_is { bit ≡ 2 ^ i }
+    requires window_ok { lo ≤ hi }
+    requires hand_is { hand ≡ specs.hand_of pos.now (specs.to_move pos.now) }
+    requires must_is { must ≡ specs.must trump pos.now }
+    requires led_is { led ≡ specs.led_of trump pos.now }
+    requires ours_is { ours ≡ specs.ours pos.now }
+    requires edge_is { edge ≡ specs.edge_of trump pos.now lo hi i }
     ensures { result ≡ specs.edge_of trump pos.now lo hi (i + 1) }
 {
     let open = if ours { edge < hi } else { lo < edge };

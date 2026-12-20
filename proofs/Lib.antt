@@ -2,11 +2,12 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use with_powers
-from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal, window-overflow_mul-bit-goal
+from Rattle.pfeffer.crate.needs use narrow-returns-goal, solve-overflow_mul-bit-goal, window-overflow_mul-bit-goal
+from Rattle.pfeffer.specs use allowed, child_value, ours, scan
 from Rattle.pfeffer.crate.proofs.Solver use
     clamp_ge, clamp_id, clamp_le, clamp_lower, clamp_raise, clamp_shift, clamp_top, clamp_zero, reward_le,
     scan_step, value_le, value_step
-from RattleGenerated.Prelude use ◌<◌, ◌^◌
+from RattleGenerated.Prelude use cond, ◌<◌, ◌^◌
 from native.Bits use two-pow-lt-two-pow
 
 -- Facts about the rules themselves, apart from any code.
@@ -30,3 +31,37 @@ pub window-overflow_mul-bit {𝓁} : window-overflow_mul-bit-goal {𝓁}
 window-overflow_mul-bit known =
     let small : 2 ^ known.loop-i.i < 2 ^ 24 = two-pow-lt-two-pow known.loop-i.i 24 known.loop-i-test.is in
     grind (known.loop-i.invariant.1, small)
+
+-- One step of the window scan. Where a card is tried, the new end is the
+-- clamp of the better (or for seats 1 and 3, worse) of the old best and the
+-- card's value. Where it isn't, either the card isn't allowed, so the scan
+-- keeps its value, or the window has closed, and a closed window stays put.
+pub narrow-returns {𝓁} : narrow-returns-goal {𝓁}
+narrow-returns known =
+  let t = known.args.trump in
+  let pos = known.args.pos.now in
+  let i = known.args.i in
+  let lo = known.args.lo in
+  let hi = known.args.hi in
+  let init = cond (ours pos) 0 pos.remaining in
+  let best = scan (allowed t pos) (ours pos) (child_value t pos) init i in
+  let x = child_value t pos i in
+  let step = scan_step (allowed t pos) (ours pos) (child_value t pos) init i in
+  let h = known.requires.window_ok in
+  let e = known.requires.edge_is in
+  let mine = known.requires.ours_is in
+  let up = clamp_raise best x lo hi h in
+  let down = clamp_lower best x lo hi h in
+  elim known.after-if-open.branch [
+    inl way ↦ elim way.if-ours-then-allowed-1.branch [
+      inl w ↦ grind_qf (step, e, mine, up, w.child_window.ensures.value, w.value-is, way.value-is,
+        way.allowed.ensures.value, way.if-allowed-1.is, w.if-ours-then-allowed-1.is)
+      | inr w ↦ grind_qf (step, e, mine, down, w.child_window-else-ours.ensures.value, w.value-is, way.value-is,
+        way.allowed.ensures.value, way.if-allowed-1.is, w.if-ours-then-allowed-1.is) ]
+    | inr way ↦ elim way.not-then-open.branch [
+      inl w ↦ elim known.if-ours.branch [
+        inl o ↦ grind_qf (step, e, mine, up, way.value-is, w.if-open.is, o.if-ours.is, o.open.is, o.open-is,
+          clamp_le best lo hi, clamp_top x hi)
+        | inr o ↦ grind_qf (step, e, mine, down, way.value-is, w.if-open.is, o.if-ours.is, o.open.is, o.open-is,
+          clamp_ge best lo hi h, clamp_top x lo) ]
+      | inr w ↦ grind_qf (step, e, way.value-is, w.allowed.ensures.value, w.if-allowed-1.is) ] ]
