@@ -133,15 +133,11 @@ fn read_position(words: &[Vec<u8>]) -> Option<(Position, Option<Suit>)> {
     };
     let leader = seat(&words[1])?;
     let out = if words[2].as_slice() == b"-" { 4 } else { seat(&words[2])? };
-    let mut hands = [0u32; 4];
-    let mut remaining: u8 = 0;
-    let mut s = 0;
-    while s < 4 {
-        let (mask, count) = read_hand(&words[3 + s])?;
-        hands[s] = mask;
-        remaining += count;
-        s += 1;
-    }
+    let (h0, n0) = read_hand(&words[3])?;
+    let (h1, n1) = read_hand(&words[4])?;
+    let (h2, n2) = read_hand(&words[5])?;
+    let (h3, n3) = read_hand(&words[6])?;
+    let remaining = n0 + n1 + n2 + n3;
     let mut trick = [0u8; 3];
     let mut played: u8 = 0;
     if words.len() == 8 {
@@ -149,18 +145,22 @@ fn read_position(words: &[Vec<u8>]) -> Option<(Position, Option<Suit>)> {
         if cards.len() > 3 {
             return None;
         }
-        let mut k = 0;
-        while k < cards.len() {
-            trick[k] = cards[k];
-            k += 1;
+        if cards.len() > 0 {
+            trick[0] = cards[0];
+        }
+        if cards.len() > 1 {
+            trick[1] = cards[1];
+        }
+        if cards.len() > 2 {
+            trick[2] = cards[2];
         }
         played = cards.len() as u8;
     }
     let pos = Position {
-        h0: hands[0],
-        h1: hands[1],
-        h2: hands[2],
-        h3: hands[3],
+        h0,
+        h1,
+        h2,
+        h3,
         t0: trick[0],
         t1: trick[1],
         t2: trick[2],
@@ -183,15 +183,21 @@ fn seat(word: &[u8]) -> Option<u8> {
     }
 }
 
-/// A hand's set of cards and how many there are.
+/// A hand's set of cards and how many there are, at most 6.
 #[unconfined]
 fn read_hand(word: &[u8]) -> Option<(u32, u8)> {
     if word == b"-" {
         return Some((0, 0));
     }
     let cards = read_cards(word)?;
+    if cards.len() > 6 {
+        return None;
+    }
     let mut mask: u32 = 0;
     for &i in &cards {
+        if i >= 24 {
+            return None;
+        }
         mask = mask | (1 << i);
     }
     Some((mask, cards.len() as u8))
@@ -205,7 +211,7 @@ fn read_cards(word: &[u8]) -> Option<Vec<u8>> {
     }
     let mut cards = Vec::new();
     let mut k = 0;
-    while k < word.len() {
+    while k + 1 < word.len() {
         let rank = match word[k] {
             b'9' => 0,
             b'T' => 1,

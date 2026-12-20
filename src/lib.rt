@@ -589,6 +589,14 @@ pub fn solve_fast(pos: &Position, trump: Option<Suit>) -> u8
     window(pos, trump, 0, pos.remaining)
 }
 
+/// Card `i`'s bit in a hand.
+pub fn bit_of(i: u8) -> u32
+    requires { i < 24 }
+    ensures { result ≡ 2 ^ i }
+{
+    1 << i
+}
+
 /// What playing card `i` is worth to seats 0 and 2: the trick it may complete,
 /// and what perfect play takes after it. 255 if the seat to move can't play it.
 pub fn card_value(pos: &Position, i: u8, trump: Option<Suit>) -> u8
@@ -597,7 +605,7 @@ pub fn card_value(pos: &Position, i: u8, trump: Option<Suit>) -> u8
     if i >= 24 || pos.remaining == 0 {
         return 255;
     }
-    let bit: u32 = 1 << i;
+    let bit = bit_of(i);
     let seat = to_move(pos);
     let hand = hand_of(pos, seat);
     let led = effective_suit(card_of(pos.t0), trump);
