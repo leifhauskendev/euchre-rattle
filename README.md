@@ -98,7 +98,8 @@ alone for a pfeffer bid (without the swap, so it underrates pfeffer a little).
 `bidvalue` play and bid without seeing the other hands. Only the answers come
 from the proved crate; the command line's own code is proved safe, but not correct.
 
-`python3 tools/bench.py` times it on random deals. On a Hetzner CCX43, a full deal of
+`npx tsx server/match.ts DEALS` plays two engine bots against two rule-of-thumb bots, each
+deal twice with the teams swapped. `python3 tools/bench.py` times the engine on random deals. On a Hetzner CCX43, a full deal of
 six cards each solves in about 9 ms, and alpha-beta agreed with plain minimax on all
 1,200 deals of up to three cards each that it checked.
 
