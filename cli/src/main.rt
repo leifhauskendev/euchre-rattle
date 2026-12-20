@@ -598,10 +598,12 @@ fn push_wide(out: &mut Vec<u8>, n: u32) {
     let powers: [u32; 10] = [1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1];
     let mut started = false;
     for &p in &powers {
-        let digit = (n / p % 10) as u8;
-        if digit != 0 || started || p == 1 {
-            out.push(b'0' + digit);
-            started = true;
+        if p > 0 {
+            let digit = (n / p % 10) as u8;
+            if digit != 0 || started || p == 1 {
+                out.push(b'0' + digit);
+                started = true;
+            }
         }
     }
 }
