@@ -16,6 +16,12 @@ This is step 1 of a larger plan:
 > checked them yet. Rattle's toolchain needs a 64-bit x86 Linux machine with about 32 GiB of
 > memory to build. Expect a few rounds of fixing proofs on the first build.
 
+## Play it
+
+`app/` holds a React table for playing Pfeffer against three bots, with the house rules
+listed in [`app/README.md`](app/README.md). For now its rules are a TypeScript copy of the
+Rattle definitions; it will call the proved engine once that exists.
+
 ## What's here
 
 | Path | Contents |
@@ -39,7 +45,8 @@ This is step 1 of a larger plan:
 - Ties can't happen between real cards, and a later card takes the trick only if it's strictly
   stronger.
 
-Bidding, the pfeffer bid and scoring aren't modeled yet. House rules differ, so they come next.
+Bidding, the pfeffer bid and scoring aren't in the Rattle crate yet. The app implements them
+in TypeScript, and they move into Rattle next.
 
 ### What's proved
 
