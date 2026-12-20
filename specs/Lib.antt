@@ -235,3 +235,13 @@ value trump (suc n) pos =
 -- v raised to lo if below it, and lowered to hi if above it.
 abbrev pub clamp : ℕ → ℕ → ℕ → ℕ
 clamp v lo hi = min (max v lo) hi
+
+-- What playing card i is worth: the trick it may complete, and what perfect
+-- play takes after it.
+abbrev pub child_value : Option Suit → Position → ℕ → ℕ
+child_value trump pos i = reward trump pos i + value trump (pos.remaining - 1) (advance trump pos i)
+
+-- The end of the window that the seat to move pushes, after the cards before i.
+abbrev pub edge_of : Option Suit → Position → ℕ → ℕ → ℕ → ℕ
+edge_of trump pos lo hi i =
+    clamp (scan (allowed trump pos) (ours pos) (child_value trump pos) (cond (ours pos) 0 pos.remaining) i) lo hi

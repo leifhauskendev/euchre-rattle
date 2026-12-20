@@ -525,6 +525,35 @@ pub fn child_window(pos: &Position, i: u8, bit: u32, trump: Option<Suit>, lo: u8
     }
 }
 
+/// One step of `window`'s scan at card `i`. `edge` is the end of the window
+/// that the seat to move pushes: the clamped best value among the cards before
+/// `i`. Once it reaches the other end, no card can change it, so none is tried.
+pub fn narrow(
+    pos: &Position, i: u8, bit: u32, hand: u32, must: bool, led: Suit, ours: bool,
+    trump: Option<Suit>, lo: u8, hi: u8, edge: u8,
+) -> u8
+    requires { 0 < pos.now.remaining }
+    requires { bit ≡ 2 ^ i }
+    requires { lo ≤ hi }
+    requires { hand ≡ specs.hand_of pos.now (specs.to_move pos.now) }
+    requires { must ≡ specs.must trump pos.now }
+    requires { led ≡ specs.led_of trump pos.now }
+    requires { ours ≡ specs.ours pos.now }
+    requires { edge ≡ specs.edge_of trump pos.now lo hi i }
+    ensures { result ≡ specs.edge_of trump pos.now lo hi (i + 1) }
+{
+    let open = if ours { edge < hi } else { lo < edge };
+    if open && allowed(pos, i, bit, hand, must, led, trump) {
+        if ours {
+            child_window(pos, i, bit, trump, edge, hi)
+        } else {
+            child_window(pos, i, bit, trump, lo, edge)
+        }
+    } else {
+        edge
+    }
+}
+
 /// The solver's value for `pos`, clamped to `lo..=hi`.
 pub fn window(pos: &Position, trump: Option<Suit>, lo: u8, hi: u8) -> u8
     requires { lo ≤ hi }
@@ -539,25 +568,17 @@ pub fn window(pos: &Position, trump: Option<Suit>, lo: u8, hi: u8) -> u8
     let ours = seat % 2 == 0;
     let led = effective_suit(card_of(pos.t0), trump);
     let must = pos.played % 4 != 0 && follows_in(hand, led, trump);
-    // Seats 0 and 2 raise `low` as they find better plays, and seats 1 and 3
-    // lower `high`. When the two meet, nothing left can change the answer.
-    let mut low = lo;
-    let mut high = if ours { hi } else { clamp(pos.remaining, lo, hi) };
+    // Seats 0 and 2 raise the bottom of the window as they find better plays,
+    // and seats 1 and 3 lower the top.
+    let mut edge = if ours { lo } else { clamp(pos.remaining, lo, hi) };
     let mut i: u8 = 0;
     let mut bit: u32 = 1;
     while i < 24 {
-        if low < high && allowed(pos, i, bit, hand, must, led, trump) {
-            let c = child_window(pos, i, bit, trump, low, high);
-            if ours {
-                low = c;
-            } else {
-                high = c;
-            }
-        }
+        edge = narrow(pos, i, bit, hand, must, led, ours, trump, lo, hi, edge);
         i += 1;
         bit = bit * 2;
     }
-    if ours { low } else { high }
+    edge
 }
 
 /// The same as `solve`, by alpha-beta search.

@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.pfeffer.crate.given use can_follow-given, follows_in-given, solve-given, window-given
 from Rattle.pfeffer.specs use
-    advance, allowed, any_follows, clamp, follows_upto, hand_of, led_of, must, ours, reward, scan, to_move,
+    advance, allowed, any_follows, clamp, edge_of, follows_upto, hand_of, led_of, must, ours, reward, scan, to_move,
     value
 from Rattle.pfeffer.types use Position, Suit
 from RattleGenerated.Prelude use Option, cond, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌≡◌, ◌≤◌
@@ -62,23 +62,12 @@ window-size pos _ _ _ = 2 * pos.now.remaining + 1
 abbrev pub child_window-size : RefValue Position → ℕ → ℕ → Option Suit → ℕ → ℕ → ℕ
 child_window-size pos _ _ _ _ _ = 2 * pos.now.remaining
 
--- The side to move moves its end of the window to the clamped best value among
--- the cards before `i`, and the other end stays where it was.
+-- `edge` is the end of the window that the seat to move pushes, after the
+-- cards before `i`. The other lines say what the values fixed before the loop are.
 abbrev pub window {𝓁} : window-given {𝓁, _}
 window = record {
   loop-i = λ now.
-    (now.low
-      ≡ cond now.ours
-          (clamp (scan (allowed now.trump now.pos.now) (ours now.pos.now)
-              (λ j. reward now.trump now.pos.now j + value now.trump (now.pos.now.remaining - 1) (advance now.trump now.pos.now j))
-              (cond (ours now.pos.now) 0 now.pos.now.remaining) now.i) now.lo now.hi)
-          now.lo)
-    × (now.high
-      ≡ cond now.ours now.hi
-          (clamp (scan (allowed now.trump now.pos.now) (ours now.pos.now)
-              (λ j. reward now.trump now.pos.now j + value now.trump (now.pos.now.remaining - 1) (advance now.trump now.pos.now j))
-              (cond (ours now.pos.now) 0 now.pos.now.remaining) now.i) now.lo now.hi))
-    × (now.low ≤ now.high)
+    (now.edge ≡ edge_of now.trump now.pos.now now.lo now.hi now.i)
     × (now.bit ≡ 2 ^ now.i)
     × (now.i ≤ 24)
     × (now.lo ≤ now.hi)

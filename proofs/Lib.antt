@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use with_powers
-from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
+from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal, window-overflow_mul-bit-goal
 from Rattle.pfeffer.crate.proofs.Solver use
     clamp_ge, clamp_id, clamp_le, clamp_lower, clamp_raise, clamp_shift, clamp_top, clamp_zero, reward_le,
     scan_step, value_le, value_step
@@ -23,5 +23,10 @@ pub ruleset default_tactic =
 -- `bit` is 2 ^ i with i below 24, so doubling it stays far below 2 ^ 32.
 pub solve-overflow_mul-bit {𝓁} : solve-overflow_mul-bit-goal {𝓁}
 solve-overflow_mul-bit known =
+    let small : 2 ^ known.loop-i.i < 2 ^ 24 = two-pow-lt-two-pow known.loop-i.i 24 known.loop-i-test.is in
+    grind (known.loop-i.invariant.1, small)
+
+pub window-overflow_mul-bit {𝓁} : window-overflow_mul-bit-goal {𝓁}
+window-overflow_mul-bit known =
     let small : 2 ^ known.loop-i.i < 2 ^ 24 = two-pow-lt-two-pow known.loop-i.i 24 known.loop-i-test.is in
     grind (known.loop-i.invariant.1, small)
