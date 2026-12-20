@@ -1,0 +1,108 @@
+-- What the rules of play mean. Each function in src/lib.rt is proved to
+-- compute the definition of the same name here.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, max, not, true, ℕ,
+    ◌&&◌, ◌||◌, ◌∷◌, ◌≡◌
+from Rattle.pfeffer.types use
+    Ace, Card, Clubs, Diamonds, Hearts, Jack, King, Nine, Queen, Rank, Spades, Suit, Ten, Trick
+
+-- ---- Suits
+
+abbrev pub suit_code : Suit → ℕ
+suit_code Clubs = 0
+suit_code Diamonds = 1
+suit_code Hearts = 2
+suit_code Spades = 3
+
+abbrev pub same : Suit → Suit → Bool
+same a b = eqb (suit_code a) (suit_code b)
+
+abbrev pub partner : Suit → Suit
+partner Clubs = Spades
+partner Spades = Clubs
+partner Diamonds = Hearts
+partner Hearts = Diamonds
+
+abbrev pub is_jack : Rank → Bool
+is_jack Nine = false
+is_jack Ten = false
+is_jack Jack = true
+is_jack Queen = false
+is_jack King = false
+is_jack Ace = false
+
+-- ---- Trump. `None` means a no-trump hand.
+
+abbrev pub effective : Option Suit → Suit → Rank → Suit
+effective None s _ = s
+effective (Some t) s r = cond (is_jack r && same s (partner t)) t s
+
+abbrev pub card_effective : Option Suit → Card → Suit
+card_effective trump c = effective trump c.suit c.rank
+
+abbrev pub plain_power : Rank → ℕ
+plain_power Nine = 1
+plain_power Ten = 2
+plain_power Jack = 3
+plain_power Queen = 4
+plain_power King = 5
+plain_power Ace = 6
+
+-- A jack of trump is a bower, so its entry here is never used.
+abbrev pub trump_power : Rank → ℕ
+trump_power Nine = 7
+trump_power Ten = 8
+trump_power Jack = 0
+trump_power Queen = 9
+trump_power King = 10
+trump_power Ace = 11
+
+-- power trump led suit rank
+abbrev pub power : Option Suit → Suit → Suit → Rank → ℕ
+power None led s r = cond (same s led) (plain_power r) 0
+power (Some t) led s r =
+    cond (is_jack r && same s t) 13
+      (cond (is_jack r && same s (partner t)) 12
+        (cond (same s t) (trump_power r)
+          (cond (same s led) (plain_power r) 0)))
+
+abbrev pub card_power : Option Suit → Suit → Card → ℕ
+card_power trump led c = power trump led c.suit c.rank
+
+-- ---- Tricks
+
+abbrev pub led_suit : Option Suit → Trick → Suit
+led_suit trump k = card_effective trump k.lead
+
+-- One step of the scan: a later card takes over only if it is strictly stronger.
+abbrev pub step_best : ℕ → ℕ → ℕ → ℕ → ℕ
+step_best best top i p = cond (ltb top p) i best
+
+-- The winner among four powers, in play order.
+abbrev pub best_of : ℕ → ℕ → ℕ → ℕ → ℕ
+best_of p0 p1 p2 p3 =
+    step_best (step_best (step_best 0 p0 1 p1) (max p0 p1) 2 p2) (max (max p0 p1) p2) 3 p3
+
+abbrev pub winner : Option Suit → Trick → ℕ
+winner trump k =
+    best_of
+      (card_power trump (led_suit trump k) k.lead)
+      (card_power trump (led_suit trump k) k.second)
+      (card_power trump (led_suit trump k) k.third)
+      (card_power trump (led_suit trump k) k.fourth)
+
+-- ---- Following suit
+
+abbrev pub follows : Option Suit → Suit → Card → Bool
+follows trump led c = same (card_effective trump c) led
+
+abbrev pub any_follows : Option Suit → Suit → List Card → Bool
+any_follows _ _ [] = false
+any_follows trump led (c ∷ rest) = follows trump led c || any_follows trump led rest
+
+-- legal trump hand card led. `None` means the card leads.
+abbrev pub legal : Option Suit → List Card → Card → Option Suit → Bool
+legal _ _ _ None = true
+legal trump hand c (Some l) = follows trump l c || not (any_follows trump l hand)

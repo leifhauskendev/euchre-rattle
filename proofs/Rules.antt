@@ -1,0 +1,86 @@
+-- Facts about the rules in specs/Lib.antt. They don't mention the code, but
+-- since each function there computes its definition, they hold of it too.
+
+from RattleGenerated.Prelude use
+    Bool, List, None, Some, false, max, not, refl, true, ℕ, ◌||◌, ◌≡◌, ◌≤◌
+from Rattle.pfeffer.types use Card, Clubs, Diamonds, Hearts, Jack, Spades, Suit
+from Rattle.pfeffer.specs use
+    any_follows, best_of, effective, follows, legal, partner, power, step_best
+
+-- ---- The bowers
+
+-- The left bower follows as trump.
+pub left_bower_follows_trump : (t : Suit) → effective (Some t) (partner t) Jack ≡ t
+left_bower_follows_trump Clubs = refl
+left_bower_follows_trump Diamonds = refl
+left_bower_follows_trump Hearts = refl
+left_bower_follows_trump Spades = refl
+
+-- The right bower has the top power, 13, whatever suit was led.
+pub right_bower_power : (t led : Suit) → power (Some t) led t Jack ≡ 13
+right_bower_power Clubs _ = refl
+right_bower_power Diamonds _ = refl
+right_bower_power Hearts _ = refl
+right_bower_power Spades _ = refl
+
+-- The left bower comes next, at 12, even in a trick led in its printed suit.
+pub left_bower_power : (t led : Suit) → power (Some t) led (partner t) Jack ≡ 12
+left_bower_power Clubs _ = refl
+left_bower_power Diamonds _ = refl
+left_bower_power Hearts _ = refl
+left_bower_power Spades _ = refl
+
+-- In a no-trump hand a jack is an ordinary card of its suit.
+pub no_trump_jack : (s : Suit) → effective None s Jack ≡ s
+no_trump_jack _ = refl
+
+-- ---- Following suit
+
+-- A card that follows the led suit may always be played.
+pub following_is_legal :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → follows trump l c ≡ true → legal trump hand c (Some l) ≡ true
+following_is_legal _ _ _ _ yes = rw yes refl
+
+-- With no card of the led suit, any card may be played.
+pub void_is_free :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → any_follows trump l hand ≡ false → legal trump hand c (Some l) ≡ true
+void_is_free trump l _ c none = rw none (or_true (follows trump l c))
+
+-- And with a card of the led suit in hand, only such a card may be played.
+pub must_follow :
+    (trump : _) (l : Suit) (hand : List Card) (c : Card)
+    → any_follows trump l hand ≡ true
+    → legal trump hand c (Some l) ≡ true
+    → follows trump l c ≡ true
+must_follow trump l _ c some ok = elim_or_false (follows trump l c) (rw some ok)
+
+-- ---- Two facts about `||`
+
+or_true : (b : Bool) → (b || not false) ≡ true
+or_true true = refl
+or_true false = refl
+
+elim_or_false : (b : Bool) → (b || not true) ≡ true → b ≡ true
+elim_or_false true _ = refl
+elim_or_false false no = no
+
+-- ---- The winner of a trick
+
+-- The power of the card at a position, given the four in play order.
+power_at : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+power_at p0 _ _ _ 0 = p0
+power_at _ p1 _ _ 1 = p1
+power_at _ _ p2 _ 2 = p2
+power_at _ _ _ p3 _ = p3
+
+-- The card that wins is at least as strong as each card in the trick.
+pub winner_is_strongest :
+    (p0 p1 p2 p3 : ℕ)
+    → (p0 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
+    × (p1 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
+    × (p2 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
+    × (p3 ≤ power_at p0 p1 p2 p3 (best_of p0 p1 p2 p3))
+unfolding power_at
+winner_is_strongest p0 p1 p2 p3 = grind

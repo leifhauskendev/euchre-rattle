@@ -1,0 +1,12 @@
+"""Pfeffer's rules, written in Rattle and proved."""
+
+module(name = "pfeffer")
+
+bazel_dep(name = "rattle")
+
+# Rattle has no package registry, so this points at a clone of
+# github.com/anthropics/rattle next to this repo. Change the path if yours is elsewhere.
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)

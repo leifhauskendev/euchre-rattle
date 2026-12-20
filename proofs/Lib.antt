@@ -1,0 +1,8 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+-- Facts about the rules themselves, apart from any code.
+pub mod Rules
+
+-- Tries each goal of src/lib.rt that no answer here covers.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

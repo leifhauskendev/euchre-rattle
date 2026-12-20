@@ -1,0 +1,86 @@
+# pfeffer-rattle
+
+The rules of play for **Pfeffer**, the Euchre-family trick-taking card game, written in
+[Rattle](https://github.com/anthropics/rattle), Anthropic's research language for proved code.
+
+This is step 1 of a larger plan:
+
+1. **Rules model** (this repo, now): which suit a card follows as, which cards may be played,
+   and who wins a trick, each proved to match a written-out definition of the rules.
+2. **Double-dummy solver**: with every hand visible, find the best play by minimax, and prove
+   that the fast alpha-beta search returns the same value as plain minimax.
+3. **Hidden hands**: average over every deal that fits what a player can see, to rate bids and
+   plays, and prove the engine computes exactly that average.
+
+> **Status: not yet checked.** The code, contracts and proofs are written, but no build has
+> checked them yet. Rattle's toolchain needs a 64-bit x86 Linux machine with about 32 GiB of
+> memory to build. Expect a few rounds of fixing proofs on the first build.
+
+## What's here
+
+| Path | Contents |
+|---|---|
+| `src/lib.rt` | Cards, suits, trump, bowers, trick winner and follow-suit checks, with contracts |
+| `specs/Lib.antt` | The rules as plain definitions, which the contracts refer to |
+| `proofs/Rules.antt` | Theorems about the rules |
+| `proofs/Invariants.antt` | The loop invariant for `can_follow` |
+| `proofs/Lib.antt` | Turns on Rattle's default tactic for the remaining goals |
+
+### Rules modeled
+
+- 24-card deck, nine through ace, in four suits. `trump` is `None` for a no-trump hand.
+- In a trump hand, the jack of trump (right bower) is highest, then the jack of the same color
+  (left bower), then A, K, Q, 10, 9 of trump. The left bower **follows as trump**, not as its
+  printed suit.
+- In the led suit, the ranks run A, K, Q, J, 10, 9. Cards that are neither trump nor the led
+  suit can't win.
+- You must follow the led suit if you can, and the left bower counts as trump for this.
+  Otherwise you may play any card.
+- Ties can't happen between real cards, and a later card takes the trick only if it's strictly
+  stronger.
+
+Bidding, the pfeffer bid and scoring aren't modeled yet. House rules differ, so they come next.
+
+### What's proved
+
+Each function in `src/lib.rt` is proved to compute its definition in `specs/Lib.antt`, and to
+be total: it never panics, overflows or loops forever. On top of that, `proofs/Rules.antt`
+proves these facts about the rules:
+
+- The left bower follows as trump, for each trump suit.
+- The right bower has power 13 and the left bower 12, whatever suit was led.
+- In no-trump, a jack is an ordinary card of its suit.
+- A card that follows suit is always legal, and with no card of the led suit, every card is.
+- If you hold a card of the led suit, only such a card is legal.
+- The trick's winner is at least as strong as every card in the trick.
+
+## Building
+
+Rattle has no package registry. Clone it next to this repo and build its toolchain once,
+following [its instructions](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source).
+This takes 4 to 6 hours on 12 cores.
+
+```sh
+git clone https://github.com/anthropics/rattle.git
+git clone https://github.com/leifhauskendev/pfeffer-rattle.git
+cd pfeffer-rattle
+bazel run //:pfeffer.dev    # fast loop: lists each open goal
+bazel build //:pfeffer      # the verdict: exits 0 only if every proof checks
+```
+
+If your Rattle clone is somewhere else, change the path in `MODULE.bazel`.
+
+### Working with an AI agent
+
+Rattle's repo ships two agent skills, in `skills/rattle` and `skills/antt`. Copy them into your
+coding agent's skills folder, run the `.dev` target and have the agent close the goals it
+prints. The rule is to fix proofs, never weaken a contract to make one pass.
+
+## Caveats
+
+Rattle is an unmaintained research preview, isn't security audited, and has known holes. This
+project is for learning and experiments, not for anything you depend on.
+
+## License
+
+Apache 2.0, the same as Rattle.

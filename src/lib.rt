@@ -1,0 +1,212 @@
+//! The rules of play in Pfeffer: which suit a card belongs to once trump is
+//! named, which cards may be played, and who wins a trick.
+//!
+//! Every function's contract says that it computes the matching definition in
+//! `specs/Lib.antt`, and `specs/Rules.antt` proves facts about those
+//! definitions, such as the left bower counting as trump.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Clone, Copy)]
+pub enum Suit {
+    Clubs,
+    Diamonds,
+    Hearts,
+    Spades,
+}
+
+/// The 24-card deck runs from nine to ace.
+#[derive(Clone, Copy)]
+pub enum Rank {
+    Nine,
+    Ten,
+    Jack,
+    Queen,
+    King,
+    Ace,
+}
+
+#[derive(Clone, Copy)]
+pub struct Card {
+    pub suit: Suit,
+    pub rank: Rank,
+}
+
+/// The four cards of a trick, in the order they were played.
+#[derive(Clone, Copy)]
+pub struct Trick {
+    pub lead: Card,
+    pub second: Card,
+    pub third: Card,
+    pub fourth: Card,
+}
+
+// ---- Suits
+
+pub fn suit_code(suit: Suit) -> u8
+    ensures { result ≡ specs.suit_code suit }
+{
+    match suit {
+        Suit::Clubs => 0,
+        Suit::Diamonds => 1,
+        Suit::Hearts => 2,
+        Suit::Spades => 3,
+    }
+}
+
+pub fn same_suit(a: Suit, b: Suit) -> bool
+    ensures { result ≡ specs.same a b }
+{
+    suit_code(a) == suit_code(b)
+}
+
+/// The other suit of the same color, whose jack is the left bower.
+pub fn partner(suit: Suit) -> Suit
+    ensures { result ≡ specs.partner suit }
+{
+    match suit {
+        Suit::Clubs => Suit::Spades,
+        Suit::Spades => Suit::Clubs,
+        Suit::Diamonds => Suit::Hearts,
+        Suit::Hearts => Suit::Diamonds,
+    }
+}
+
+pub fn is_jack(rank: Rank) -> bool
+    ensures { result ≡ specs.is_jack rank }
+{
+    match rank {
+        Rank::Jack => true,
+        _ => false,
+    }
+}
+
+// ---- Trump
+
+/// The suit a card follows as. `trump` is `None` in a no-trump hand.
+/// The left bower follows as trump, and every other card as its own suit.
+pub fn effective_suit(card: Card, trump: Option<Suit>) -> Suit
+    ensures { result ≡ specs.card_effective trump card }
+{
+    match trump {
+        None => card.suit,
+        Some(t) => {
+            if is_jack(card.rank) && same_suit(card.suit, partner(t)) {
+                t
+            } else {
+                card.suit
+            }
+        }
+    }
+}
+
+/// Rank in the suits that are not trump, from nine (1) to ace (6).
+pub fn plain_power(rank: Rank) -> u8
+    ensures { result ≡ specs.plain_power rank }
+{
+    match rank {
+        Rank::Nine => 1,
+        Rank::Ten => 2,
+        Rank::Jack => 3,
+        Rank::Queen => 4,
+        Rank::King => 5,
+        Rank::Ace => 6,
+    }
+}
+
+/// Rank in trump, apart from the two bowers, from nine (7) to ace (11).
+pub fn trump_power(rank: Rank) -> u8
+    ensures { result ≡ specs.trump_power rank }
+{
+    match rank {
+        Rank::Nine => 7,
+        Rank::Ten => 8,
+        Rank::Jack => 0,
+        Rank::Queen => 9,
+        Rank::King => 10,
+        Rank::Ace => 11,
+    }
+}
+
+/// How strong a card is in a trick led in `led`. The right bower is 13, the
+/// left bower 12, other trump 7 to 11, the led suit 1 to 6, and anything else
+/// 0, since it can't win.
+pub fn power(card: Card, trump: Option<Suit>, led: Suit) -> u8
+    ensures { result ≡ specs.card_power trump led card }
+{
+    match trump {
+        None => {
+            if same_suit(card.suit, led) { plain_power(card.rank) } else { 0 }
+        }
+        Some(t) => {
+            if is_jack(card.rank) && same_suit(card.suit, t) {
+                13
+            } else if is_jack(card.rank) && same_suit(card.suit, partner(t)) {
+                12
+            } else if same_suit(card.suit, t) {
+                trump_power(card.rank)
+            } else if same_suit(card.suit, led) {
+                plain_power(card.rank)
+            } else {
+                0
+            }
+        }
+    }
+}
+
+// ---- Tricks
+
+/// Who took the trick: 0 for the player who led, up to 3 for the last.
+/// A later card wins only if it is strictly stronger.
+pub fn trick_winner(trick: &Trick, trump: Option<Suit>) -> usize
+    ensures in_trick { result < 4 }
+    ensures value { result ≡ specs.winner trump trick.now }
+{
+    let led = effective_suit(trick.lead, trump);
+    let mut best: usize = 0;
+    let mut top = power(trick.lead, trump, led);
+    let p1 = power(trick.second, trump, led);
+    if top < p1 {
+        best = 1;
+        top = p1;
+    }
+    let p2 = power(trick.third, trump, led);
+    if top < p2 {
+        best = 2;
+        top = p2;
+    }
+    let p3 = power(trick.fourth, trump, led);
+    if top < p3 {
+        best = 3;
+    }
+    best
+}
+
+// ---- Following suit
+
+/// Whether some card in the hand follows as `led`.
+pub fn can_follow(hand: &[Card], led: Suit, trump: Option<Suit>) -> bool
+    ensures { result ≡ specs.any_follows trump led hand.now }
+{
+    let mut found = false;
+    for &c in hand {
+        if same_suit(effective_suit(c, trump), led) {
+            found = true;
+        }
+    }
+    found
+}
+
+/// Whether `card` may be played from `hand`. `led` is `None` when this card
+/// leads the trick. A player must follow the led suit if any card in the hand
+/// does, and the left bower counts as trump for this. This doesn't check that
+/// the card is in the hand.
+pub fn is_legal(hand: &[Card], card: Card, led: Option<Suit>, trump: Option<Suit>) -> bool
+    ensures { result ≡ specs.legal trump hand.now card led }
+{
+    match led {
+        None => true,
+        Some(l) => same_suit(effective_suit(card, trump), l) || !can_follow(hand, l, trump),
+    }
+}
