@@ -69,9 +69,9 @@ return exactly `value` in `specs/Lib.antt`, a plain minimax definition built on 
 above, and to always finish without overflowing. Hands are 24-bit sets of cards, with card
 `i` numbered suit by suit from the nine of clubs (0) to the ace of spades (23).
 
-It handles four-handed play only, not a pfeffer hand with a player sitting out. It's also a
-plain minimax search, so a full deal is slow; the fast alpha-beta version comes next, proved
-to give the same answers.
+It handles four-handed play and pfeffer hands, where `out` names the seat sitting out and
+tricks have three cards. It's a plain minimax search, so a full deal is slow; the fast
+alpha-beta version comes next, proved to give the same answers.
 
 ## Building
 

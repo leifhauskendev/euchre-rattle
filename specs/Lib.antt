@@ -124,8 +124,20 @@ card_at i = record { suit = suit_at i; rank = rank_at i }
 abbrev pub holds : ℕ → ℕ → Bool
 holds hand i = not (eqb (bit_and hand (2 ^ i)) 0)
 
+-- The seat after s in turn, skipping `out`, the seat sitting out (4 for none).
+abbrev pub next_seat : ℕ → ℕ → ℕ
+next_seat s out = cond (eqb ((s % 4 + 1) % 4) out) ((s % 4 + 2) % 4) ((s % 4 + 1) % 4)
+
 abbrev pub to_move : Position → ℕ
-to_move pos = (pos.leader % 4 + pos.played % 4) % 4
+to_move pos =
+    cond (eqb (pos.played % 4) 0) (pos.leader % 4)
+      (cond (eqb (pos.played % 4) 1) (next_seat (pos.leader % 4) pos.out)
+        (cond (eqb (pos.played % 4) 2) (next_seat (next_seat (pos.leader % 4) pos.out) pos.out)
+          (next_seat (next_seat (next_seat (pos.leader % 4) pos.out) pos.out) pos.out)))
+
+-- Whether the next card completes the trick: three cards when a seat sits out.
+abbrev pub completes : Position → Bool
+completes pos = eqb (pos.played % 4 + 1) (cond (ltb pos.out 4) 3 4)
 
 abbrev pub hand_of : Position → ℕ → ℕ
 hand_of pos s = cond (eqb s 0) pos.h0 (cond (eqb s 1) pos.h1 (cond (eqb s 2) pos.h2 pos.h3))
@@ -142,14 +154,27 @@ mask_follows trump led hand = follows_upto trump led hand 24
 abbrev pub trick_of : Position → ℕ → Trick
 trick_of pos i = record { lead = card_at pos.t0; second = card_at pos.t1; third = card_at pos.t2; fourth = card_at i }
 
+-- A three-card trick, with the lead repeated as a fourth card that never wins.
+abbrev pub trick_of3 : Position → ℕ → Trick
+trick_of3 pos i = record { lead = card_at pos.t0; second = card_at pos.t1; third = card_at i; fourth = card_at pos.t0 }
+
+-- Where in the trick the winning card is: 0 for the lead.
+abbrev pub winner_place : Option Suit → Position → ℕ → ℕ
+winner_place trump pos i = cond (ltb pos.out 4) (winner trump (trick_of3 pos i)) (winner trump (trick_of pos i))
+
+-- The seat k places after the leader, skipping the seat that sits out.
+abbrev pub seat_at : Position → ℕ → ℕ
+seat_at pos k =
+    cond (eqb k 0) (pos.leader % 4)
+      (cond (eqb k 1) (next_seat (pos.leader % 4) pos.out)
+        (cond (eqb k 2) (next_seat (next_seat (pos.leader % 4) pos.out) pos.out)
+          (next_seat (next_seat (next_seat (pos.leader % 4) pos.out) pos.out) pos.out)))
+
 abbrev pub winner_seat : Option Suit → Position → ℕ → ℕ
-winner_seat trump pos i =
-    cond (eqb (winner trump (trick_of pos i)) 0) (pos.leader % 4)
-      (cond (eqb (winner trump (trick_of pos i)) 1) ((pos.leader % 4 + 1) % 4)
-        (cond (eqb (winner trump (trick_of pos i)) 2) ((pos.leader % 4 + 2) % 4) ((pos.leader % 4 + 3) % 4)))
+winner_seat trump pos i = seat_at pos (winner_place trump pos i)
 
 abbrev pub reward : Option Suit → Position → ℕ → ℕ
-reward trump pos i = cond (eqb (pos.played % 4) 3 && eqb (winner_seat trump pos i % 2) 0) 1 0
+reward trump pos i = cond (completes pos && eqb (winner_seat trump pos i % 2) 0) 1 0
 
 -- Seat s's hand after the seat to move plays card i.
 abbrev pub hand_after : Position → ℕ → ℕ → ℕ → ℕ
@@ -157,19 +182,19 @@ hand_after pos s h i = cond (eqb (to_move pos) s) (bit_xor h (2 ^ i)) h
 
 abbrev pub advance : Option Suit → Position → ℕ → Position
 advance trump pos i =
-    cond (ltb (pos.played % 4) 3)
+    cond (completes pos)
+      (record {
+        h0 = hand_after pos 0 pos.h0 i; h1 = hand_after pos 1 pos.h1 i;
+        h2 = hand_after pos 2 pos.h2 i; h3 = hand_after pos 3 pos.h3 i;
+        t0 = pos.t0; t1 = pos.t1; t2 = pos.t2;
+        played = 0; leader = winner_seat trump pos i; out = pos.out; remaining = pos.remaining - 1 })
       (record {
         h0 = hand_after pos 0 pos.h0 i; h1 = hand_after pos 1 pos.h1 i;
         h2 = hand_after pos 2 pos.h2 i; h3 = hand_after pos 3 pos.h3 i;
         t0 = cond (eqb (pos.played % 4) 0) i pos.t0;
         t1 = cond (eqb (pos.played % 4) 1) i pos.t1;
         t2 = cond (eqb (pos.played % 4) 2) i pos.t2;
-        played = pos.played % 4 + 1; leader = pos.leader; remaining = pos.remaining - 1 })
-      (record {
-        h0 = hand_after pos 0 pos.h0 i; h1 = hand_after pos 1 pos.h1 i;
-        h2 = hand_after pos 2 pos.h2 i; h3 = hand_after pos 3 pos.h3 i;
-        t0 = pos.t0; t1 = pos.t1; t2 = pos.t2;
-        played = 0; leader = winner_seat trump pos i; remaining = pos.remaining - 1 })
+        played = pos.played % 4 + 1; leader = pos.leader; out = pos.out; remaining = pos.remaining - 1 })
 
 abbrev pub led_of : Option Suit → Position → Suit
 led_of trump pos = card_effective trump (card_at pos.t0)
