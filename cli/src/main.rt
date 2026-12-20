@@ -20,6 +20,8 @@
 //!
 //! For example: `solve H 0 - AHKH 9S9C JHJD TSTC`
 
+#![targets("x86_64-linux")]
+
 use pfeffer::{Position, Suit, card_value, solve, solve_fast};
 use std::io::{self, Errno};
 
@@ -213,8 +215,8 @@ fn read_cards(word: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let mut cards = Vec::new();
-    let mut k = 0;
-    while k + 1 < word.len() {
+    for n in 0..word.len() / 2 {
+        let k = 2 * n;
         let rank = match word[k] {
             b'9' => 0,
             b'T' => 1,
@@ -232,7 +234,6 @@ fn read_cards(word: &[u8]) -> Option<Vec<u8>> {
             _ => return None,
         };
         cards.push(suit * 6 + rank);
-        k += 2;
     }
     Some(cards)
 }
