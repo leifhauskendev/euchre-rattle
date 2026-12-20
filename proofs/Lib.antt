@@ -1,21 +1,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+from Rattle.core.specs.Lemmas.Auto use with_powers
+from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
+from Rattle.pfeffer.crate.proofs.Solver use scan_step, value_step
+from RattleGenerated.Prelude use ◌<◌, ◌^◌
+from native.Bits use two-pow-lt-two-pow
+
 -- Facts about the rules themselves, apart from any code.
 pub mod Rules
 -- Facts about the solver's spec.
 pub mod Solver
 
-from Rattle.core.specs.Lemmas.Auto use with_powers
-from Rattle.pfeffer.crate.proofs.Solver use scan_step, value_step
-
 -- Tries each goal of src/lib.rt that no answer here covers. `with_powers`
 -- holds the default tactic and facts about powers of two, for card bits.
 pub ruleset default_tactic = (with_powers, scan_step, value_step)
-
-from Rattle.pfeffer.crate.needs use solve-overflow_mul-bit-goal
-from native.Bits use two-pow-lt-two-pow
-from RattleGenerated.Prelude use ◌<◌, ◌^◌
 
 -- `bit` is 2 ^ i with i below 24, so doubling it stays far below 2 ^ 32.
 pub solve-overflow_mul-bit {𝓁} : solve-overflow_mul-bit-goal {𝓁}
