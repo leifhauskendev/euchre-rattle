@@ -23,6 +23,11 @@ listed in [`app/README.md`](app/README.md). Opened from the game server in `serv
 bots use the proved Rattle engine; [`server/README.md`](server/README.md) has the steps for
 running it on Windows with WSL. Opened on its own, the table plays with rule-of-thumb bots.
 
+## Five Hundred
+
+`five-hundred/` is a second game, 500 with the 45-card American deck and nullo, playable in the
+browser. Its solver isn't proved: see [`five-hundred/README.md`](five-hundred/README.md).
+
 ## What's here
 
 | Path | Contents |

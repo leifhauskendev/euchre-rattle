@@ -1,0 +1,56 @@
+# Five Hundred
+
+A table for playing 500 against three bots, with the 45-card American deck. It all runs
+in the browser: no server, and nothing to install to play.
+
+**Nothing here is proved.** The solver is written in C and compiled to WebAssembly, unlike
+the Pfeffer engine in the rest of this repo. The tests check it against a plain search,
+card by card, on 1,500 small random deals of up to three cards each.
+
+```sh
+npm install
+npm run dev        # play at http://localhost:5173
+npm test           # rules, whole games, and the solver against a plain search
+npm run build      # one self-contained dist/index.html
+npm run match      # solver bots against rule-of-thumb bots, each deal played both ways
+npm run solver     # recompile the solver after changing it (needs: pip install ziglang)
+```
+
+## House rules
+
+- 45 cards, fours to aces and a joker. Ten each, and five in the kitty.
+- One bid each, starting left of the dealer. If everyone passes, the next dealer deals.
+- Bids are 6 to 10 tricks. Six is worth 40 in spades, 60 clubs, 80 diamonds, 100 hearts
+  and 120 no-trump, and each level up adds 100.
+- Nullo is worth 250, so it beats 8 spades and loses to 8 clubs.
+- The high bidder takes the kitty, puts five cards back and leads.
+- In nullo the bidder must take no tricks, there's no trump, and their partner sits out.
+- Trump runs joker, right bower, left bower, ace and down.
+- Without trump the joker always wins, but it can be played only when you have none of the
+  suit led. Leading it means naming the suit the others follow, which can't be one you've
+  shown you're out of.
+- A made bid scores its value, and a missed one loses it. Defenders score 10 a trick either
+  way. In nullo they score 10 for each trick the bidder takes.
+- 500 wins, and if both sides get there on one hand the bidders win. Minus 500 loses.
+
+Taking all ten tricks earns no bonus. The values are in `RULES` in `src/engine/game.ts`.
+
+## The bots
+
+A bot deals the cards it can't see at random, many times, in ways that fit what it knows:
+how many cards each seat has, the suits they've shown they're out of, and what they bid.
+The solver plays each deal out perfectly, and the bot takes the choice with the best average
+points. The solver lets everyone see all the cards, which flatters the bidder, so bids are
+judged on one trick fewer than it expects.
+
+Over 100 deals, each played both ways, two solver bots beat two rule-of-thumb bots by 34
+points a hand, give or take 23. They made 78% of their bids.
+
+| Path | Contents |
+|---|---|
+| `solver/solver.c` | The solver: alpha-beta with move ordering and remembered positions |
+| `src/engine/cards.ts`, `game.ts` | The rules, as pure state changes |
+| `src/engine/bots.ts` | The solver bots |
+| `src/engine/rules-bot.ts` | The rule-of-thumb bots, also the stand-in if the solver can't start |
+| `src/engine/pool.ts` | Runs the solver on several threads |
+| `match.ts` | The match between the two kinds of bot |
