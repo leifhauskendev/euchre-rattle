@@ -46,8 +46,16 @@ judged on one trick fewer than it expects.
 Over 100 deals, each played both ways, two solver bots beat two rule-of-thumb bots by 34
 points a hand, give or take 23. They made 78% of their bids.
 
+## Looking back at hands
+
+On its claude.ai page the table saves each hand to that page's private database: the deal,
+every bid, discard and card, and what the bots thought each option was worth. Claude can read
+it there when you give feedback, and **Flag last move** marks a spot to look at. Run anywhere
+else, nothing is saved.
+
 | Path | Contents |
 |---|---|
+| `src/record.ts` | Saves the hands |
 | `solver/solver.c` | The solver: alpha-beta with move ordering and remembered positions |
 | `src/engine/cards.ts`, `game.ts` | The rules, as pure state changes |
 | `src/engine/bots.ts` | The solver bots |

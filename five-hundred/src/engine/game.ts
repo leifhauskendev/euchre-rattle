@@ -1,7 +1,7 @@
 // A whole game of 500 as pure state changes. Seats run clockwise 0 to 3: seat 0
 // is you, and seats 0 and 2 are partners (team 0) against 1 and 3 (team 1).
 
-import { type Card, type Suit, type Trump, DECK, JOKER, NO_TRUMP, SUIT_NAME, legalFrom, sortHand, suitOf, trickWinner } from './cards.ts'
+import { type Card, type Suit, type Trump, DECK, JOKER, NO_TRUMP, SUIT_NAME, cardText, legalFrom, sortHand, suitOf, trickWinner } from './cards.ts'
 
 export type Seat = 0 | 1 | 2 | 3
 export type Team = 0 | 1
@@ -40,7 +40,24 @@ export const bidName = (b: Call) =>
 export type Play = { seat: Seat; card: Card }
 export type HandResult = { bidder: Seat; bid: Bid; made: boolean; tricks: [number, number]; points: [number, number] }
 
+/** Everything that happened in one hand, to look back on. */
+export type HandRecord = {
+  game: string
+  hand: number
+  dealer: Seat
+  dealt: Card[][]
+  kitty: Card[]
+  scores: [number, number]
+  /** Each bid, discard and card in order, with the bot's reasons where it had some. */
+  moves: string[]
+  /** How many moves had been made each time you flagged the hand. */
+  flags: number[]
+}
+
 export type Game = {
+  record: HandRecord
+  /** The hand before, so one that everyone passed isn't lost. */
+  last: HandRecord | null
   dealer: Seat
   hands: Card[][]
   /** The five cards in the middle, until the bidder takes them. */
@@ -75,18 +92,30 @@ export const trumpOf = (g: Game): Trump => g.high?.bid.trump ?? NO_TRUMP
 const says = (s: Seat, you: string, they: string) => `${SEAT_NAME[s]} ${s === 0 ? you : they}`
 
 export function newGame(rand: () => number = Math.random): Game {
-  return deal([0, 0], Math.floor(rand() * 4) as Seat, [], rand)
+  return deal([0, 0], Math.floor(rand() * 4) as Seat, [], rand, null)
 }
 
-function deal(scores: [number, number], dealer: Seat, log: string[], rand: () => number): Game {
+function deal(scores: [number, number], dealer: Seat, log: string[], rand: () => number, last: HandRecord | null): Game {
   const deck = [...DECK]
   for (let k = deck.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1))
     ;[deck[k], deck[j]] = [deck[j], deck[k]]
   }
+  const hands = [0, 1, 2, 3].map((s) => sortHand(deck.slice(s * 10, s * 10 + 10), NO_TRUMP))
   return {
+    record: {
+      game: last?.game ?? Date.now().toString(36),
+      hand: (last?.hand ?? 0) + 1,
+      dealer,
+      dealt: hands,
+      kitty: deck.slice(40),
+      scores,
+      moves: [],
+      flags: [],
+    },
+    last,
     dealer,
-    hands: [0, 1, 2, 3].map((s) => sortHand(deck.slice(s * 10, s * 10 + 10), NO_TRUMP)),
+    hands,
     kitty: deck.slice(40),
     taken: [],
     discards: [],
@@ -125,7 +154,7 @@ function call(g: Game, c: Call, rand: () => number): Game {
   const high = bid ? { seat, bid } : g.high
   const log = [...g.log, bid ? `${says(seat, 'bid', 'bids')} ${bidName(bid)}.` : `${says(seat, 'pass', 'passes')}.`]
   if (seat !== g.dealer) return { ...g, calls, high, turn: nextSeat(seat), log }
-  if (!high) return deal(g.scores, nextSeat(g.dealer), [...log, 'Everyone passed, so the cards are dealt again.'], rand)
+  if (!high) return deal(g.scores, nextSeat(g.dealer), [...log, 'Everyone passed, so the cards are dealt again.'], rand, g.record)
   const hands = g.hands.map((h, s) => sortHand(s === high.seat ? [...h, ...g.kitty] : h, high.bid.trump))
   return {
     ...g,
@@ -238,15 +267,37 @@ function score(g: Game): Game {
 
 // ---- Actions
 
-export type Action =
+/** `why` is a bot's reasons, kept in the hand's record. */
+export type Action = { why?: string } & (
   | { type: 'call'; call: Call }
   | { type: 'discard'; cards: Card[] }
   | { type: 'play'; card: Card; named?: Suit }
   | { type: 'collect' }
   | { type: 'next' }
   | { type: 'new' }
+  | { type: 'flag' }
+)
+
+function describe(g: Game, a: Action): string | null {
+  const what =
+    a.type === 'call'
+      ? a.call === 'pass'
+        ? 'passes'
+        : `bids ${bidName(a.call)}`
+      : a.type === 'discard'
+        ? `puts back ${a.cards.map(cardText).join(' ')}`
+        : a.type === 'play'
+          ? `${g.trick.length === 0 ? 'leads' : 'plays'} ${cardText(a.card)}${mustName(g, a.card) ? ` naming ${SUIT_NAME[a.named!].toLowerCase()}` : ''}`
+          : null
+  return what && `${SEAT_NAME[g.turn]} ${what}${a.why ? ` [${a.why}]` : ''}`
+}
 
 export function apply(g: Game, a: Action, rand: () => number = Math.random): Game {
+  const move = describe(g, a)
+  return move ? change({ ...g, record: { ...g.record, moves: [...g.record.moves, move] } }, a, rand) : change(g, a, rand)
+}
+
+function change(g: Game, a: Action, rand: () => number): Game {
   switch (a.type) {
     case 'call':
       return call(g, a.call, rand)
@@ -258,8 +309,26 @@ export function apply(g: Game, a: Action, rand: () => number = Math.random): Gam
       return collect(g)
     case 'next':
       if (g.phase !== 'handDone') throw new Error('The hand is not over')
-      return deal(g.scores, nextSeat(g.dealer), g.log, rand)
+      return deal(g.scores, nextSeat(g.dealer), g.log, rand, g.record)
+    case 'flag':
+      return { ...g, record: { ...g.record, flags: [...g.record.flags, g.record.moves.length] } }
     case 'new':
       return newGame(rand)
   }
+}
+
+/** A game saved before hands were recorded gets a record from here on. */
+export function withRecord(g: Game): Game {
+  if (g.record) return g
+  const record: HandRecord = {
+    game: Date.now().toString(36),
+    hand: 1,
+    dealer: g.dealer,
+    dealt: g.hands,
+    kitty: g.kitty,
+    scores: g.scores,
+    moves: [`Recording began partway through this hand, after ${g.played.length} cards.`],
+    flags: [],
+  }
+  return { ...g, record, last: null }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type Card, type Suit, type Trump, JOKER, NO_TRUMP, RANKS, SUIT_NAME, SUIT_SYMBOL, cardName, isRed, rankOf } from './engine/cards.ts'
 import {
   type Action,
@@ -19,10 +19,12 @@ import {
   newGame,
   teamOf,
   trumpOf,
+  withRecord,
 } from './engine/game.ts'
 import { solverAction } from './engine/bots.ts'
 import { type Pool, startPool } from './engine/pool.ts'
 import { rulesAction } from './engine/rules-bot.ts'
+import { Recorder } from './record.ts'
 
 const BOT_DELAY = 600
 const TRICK_PAUSE = 1400
@@ -66,9 +68,18 @@ async function botAction(g: Game, pool: Pool | null): Promise<Action> {
 }
 
 export default function App({ saved }: { saved?: Game }) {
-  const [game, setGame] = useState<Game>(() => saved ?? stored() ?? newGame())
+  const [game, setGame] = useState<Game>(() => withRecord(saved ?? stored() ?? newGame()))
   // undefined while the solver is starting, null if it can't run here.
   const [pool, setPool] = useState<Pool | null | undefined>(undefined)
+
+  const [saving, setSaving] = useState(false)
+  const recorder = useRef<Recorder | null>(null)
+
+  useEffect(() => {
+    if (pool === undefined) return
+    recorder.current ??= new Recorder(setSaving)
+    recorder.current.save(game, pool ? 'solver' : 'rules')
+  }, [game, pool])
 
   useEffect(() => {
     let live = true
@@ -87,15 +98,17 @@ export default function App({ saved }: { saved?: Game }) {
     }
   }, [game])
 
+  const turnKey = `${game.record.game}-${game.record.hand}-${game.record.moves.length}-${game.phase}`
   useEffect(() => {
     if (!automatic(game) || pool === undefined) return
     let live = true
     const pause = new Promise((done) => setTimeout(done, game.phase === 'trickDone' ? TRICK_PAUSE : BOT_DELAY))
-    Promise.all([botAction(game, pool), pause]).then(([a]) => live && setGame(apply(game, a)))
+    Promise.all([botAction(game, pool), pause]).then(([a]) => live && setGame((g) => apply(g, a)))
     return () => {
       live = false
     }
-  }, [game, pool])
+    // Not on every change: flagging a move doesn't restart a bot's thinking.
+  }, [turnKey, pool])
 
   const act = (a: Action) => setGame(apply(game, a))
 
@@ -103,8 +116,16 @@ export default function App({ saved }: { saved?: Game }) {
     <div className="app">
       <Scoreboard g={game} />
       <TableView g={game} />
-      <Yours key={`${game.phase}-${game.log.length}-${game.played.length}`} g={game} act={act} />
+      <Yours key={turnKey} g={game} act={act} />
       <Log g={game} />
+      {saving && (
+        <div className="record">
+          <span>Hand {game.record.hand} is saved for Claude to review.</span>
+          <button className="secondary" disabled={game.record.moves.length === 0} onClick={() => act({ type: 'flag' })}>
+            {game.record.flags.includes(game.record.moves.length) ? 'Flagged' : 'Flag last move'}
+          </button>
+        </div>
+      )}
       <p className="mode">
         {pool === undefined ? 'Starting the bots…' : pool ? 'Bots: solver, playing for points' : "Bots: rules of thumb (the solver couldn't start here)"}
       </p>

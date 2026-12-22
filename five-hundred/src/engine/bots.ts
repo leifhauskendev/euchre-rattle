@@ -2,7 +2,7 @@
 // times in ways that fit what it knows, has the solver play each deal out
 // perfectly, and takes the choice that scores best on average, in points.
 
-import { type Card, type Suit, type Trump, DECK, JOKER, NO_TRUMP, strength, suitOf } from './cards.ts'
+import { type Card, type Suit, type Trump, DECK, JOKER, NO_TRUMP, SUIT_NAME, cardText, strength, suitOf } from './cards.ts'
 import {
   type Action,
   type Bid,
@@ -11,6 +11,7 @@ import {
   type Team,
   NULLO,
   allowedBids,
+  bidName,
   handPoints,
   legalCards,
   mustName,
@@ -40,6 +41,8 @@ export type Settings = {
 }
 
 const OUT = 4
+
+const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(0)
 
 /** The points margin for `team` when the bidder's side ends with `tricks`. */
 function margin(bid: Bid, bidTeam: Team, tricks: number, team: Team): number {
@@ -182,7 +185,11 @@ async function choosePlay(g: Game, s: Settings): Promise<Action> {
   const spend = (c: Card) => (strength(c, t) + (suitOf(c, t) === t && t !== NO_TRUMP ? 14 : 0) + (c === JOKER ? 14 : 0)) * (bid.nullo && g.trick.length > 0 ? 1 : -1)
   const worth = (c: Choice) => c.total / deals + spend(c.card) * 0.01
   const best = choices.reduce((a, b) => (worth(b) > worth(a) ? b : a))
-  return { type: 'play', card: best.card, named: best.named }
+  const why = [...choices]
+    .sort((a, b) => worth(b) - worth(a))
+    .map((c) => `${cardText(c.card)}${c.named === undefined ? '' : `/${SUIT_NAME[c.named]}`} ${signed(c.total / deals)}`)
+    .join(', ')
+  return { type: 'play', card: best.card, named: best.named, why: `${deals} deals: ${why}` }
 }
 
 /** A position at the bidder's first lead, valued as a whole. */
@@ -204,6 +211,7 @@ function opening(owner: Uint8Array, bid: Bid, bidder: Seat): Position {
 async function chooseDiscard(g: Game, s: Settings): Promise<Action> {
   const me = g.turn
   const bid = g.high!.bid
+  let deals = 0
   const choices = discardChoices(g.hands[me], bid, 5).map((set) => ({ set, total: 0 }))
   await sample(
     s,
@@ -216,9 +224,10 @@ async function chooseDiscard(g: Game, s: Settings): Promise<Action> {
         return opening(o, bid, me)
       })
     },
-    (answers) => answers.forEach((a, k) => (choices[k].total += margin(bid, teamOf(me), a[0], teamOf(me)))),
+    (answers) => (deals++, answers.forEach((a, k) => (choices[k].total += margin(bid, teamOf(me), a[0], teamOf(me))))),
   )
-  return { type: 'discard', cards: choices.reduce((a, b) => (b.total > a.total ? b : a)).set }
+  const ranked = [...choices].sort((a, b) => b.total - a.total)
+  return { type: 'discard', cards: ranked[0].set, why: ranked.map((c) => `${c.set.map(cardText).join(' ')} ${signed(c.total / deals)}`).join('; ') }
 }
 
 async function chooseCall(g: Game, s: Settings): Promise<Action> {
@@ -234,7 +243,7 @@ async function chooseCall(g: Game, s: Settings): Promise<Action> {
     .filter((x) => x.e > 1.5)
   const tests: { bid: Bid; counts: number[] }[] = trumps.map(({ t }) => ({ bid: open.find((b) => !b.nullo && b.trump === t)!, counts: [] }))
   if (open.includes(NULLO) && nulloDanger(hand) < 16) tests.push({ bid: NULLO, counts: [] })
-  if (tests.length === 0) return { type: 'call', call: 'pass' }
+  if (tests.length === 0) return { type: 'call', call: 'pass', why: 'nothing worth testing' }
   await sample(
     s,
     s.bid,
@@ -261,15 +270,20 @@ async function chooseCall(g: Game, s: Settings): Promise<Action> {
     return (1 - part) * at(whole) + part * at(whole + 1)
   }
   let best: { bid: Bid; v: number; mean: number } | null = null
+  const seen: string[] = []
   for (const { bid, counts } of tests) {
+    let top: { bid: Bid; v: number } | null = null
     for (const b of open.filter((x) => x.nullo === bid.nullo && x.trump === bid.trump)) {
       const v = counts.reduce((sum, n) => sum + value(b, n), 0) / counts.length
+      if (!top || v > top.v) top = { bid: b, v }
       if (!best || v > best.v) best = { bid: b, v, mean: counts.reduce((x, n) => x + n, 0) / counts.length }
     }
+    if (top) seen.push(`${bidName(top.bid)} ${signed(top.v)} (${(counts.reduce((x, n) => x + n, 0) / counts.length).toFixed(1)} tricks)`)
   }
-  if (!best || best.v <= s.passValue) return { type: 'call', call: 'pass' }
+  const why = `${tests[0].counts.length} deals: ${seen.join(', ')}; passing ${s.passValue}`
+  if (!best || best.v <= s.passValue) return { type: 'call', call: 'pass', why }
   s.onBid?.(best.mean)
-  return { type: 'call', call: best.bid }
+  return { type: 'call', call: best.bid, why }
 }
 
 export function solverAction(g: Game, s: Settings): Promise<Action> {

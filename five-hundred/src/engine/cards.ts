@@ -80,3 +80,6 @@ export function sortHand(hand: Card[], t: Trump): Card[] {
   }
   return [...hand].sort((a, b) => key(a) - key(b))
 }
+
+/** Short text for a card, such as 10D, or JOKER. */
+export const cardText = (c: Card) => (c === JOKER ? 'JOKER' : RANKS[rankOf(c)] + 'CDHS'[Math.floor(c / 11)])

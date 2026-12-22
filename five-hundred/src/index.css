@@ -381,6 +381,15 @@ button:focus-visible {
 .log p {
   margin: 2px 0;
 }
+.record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .mode {
   font-size: 12px;
   color: var(--muted);
