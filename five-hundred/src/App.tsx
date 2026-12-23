@@ -348,15 +348,29 @@ function Bidding({ g, act }: { g: Game; act: (a: Action) => void }) {
 function Result({ g, act }: { g: Game; act: (a: Action) => void }) {
   const r = g.result!
   const team = teamOf(r.bidder)
-  const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace('-', '−'))
+  const plain = (n: number) => String(n).replace('-', '−')
+  const signed = (n: number) => (n < 0 ? `− ${-n}` : `+ ${n}`)
+  const swept = r.made && !r.bid.nullo && r.tricks[team] === 10
   return (
     <>
       <p>
         <b>{r.made ? 'Made it.' : 'Set!'}</b> {SEAT_NAME[r.bidder]} bid {bidName(r.bid)}, and {team === 0 ? 'your side' : 'their side'} took {r.tricks[team]}.
+        {swept && ` A sweep, for ${RULES.sweep} extra.`}
       </p>
-      <p>
-        Us {signed(r.points[0])} · Them {signed(r.points[1])}
-      </p>
+      <table className="sums">
+        <tbody>
+          {(['Us', 'Them'] as const).map((side, k) => (
+            <tr key={side}>
+              <th scope="row">{side}</th>
+              <td>{plain(g.record.scores[k])}</td>
+              <td>{signed(r.points[k])}</td>
+              <td>
+                = <b>{plain(g.scores[k])}</b>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {g.phase === 'gameOver' && <p className="final">{g.winner === 0 ? 'Your side wins the game!' : 'Their side wins the game.'}</p>}
       <button onClick={() => act({ type: g.phase === 'gameOver' ? 'new' : 'next' })}>{g.phase === 'gameOver' ? 'New game' : 'Next hand'}</button>
     </>

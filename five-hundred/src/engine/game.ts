@@ -16,6 +16,8 @@ export const RULES = {
   nullo: 250,
   /** The defenders' points for each trick they take, or the bidder takes in nullo. */
   perTrick: 10,
+  /** Extra for the bidders when they make a bid and take all ten tricks. */
+  sweep: 100,
 }
 
 export type Bid = { value: number; level: number; trump: Trump; nullo: boolean }
@@ -237,7 +239,7 @@ function collect(g: Game): Game {
 export function handPoints(bid: Bid, bidTeam: Team, bidderTricks: number): { made: boolean; points: [number, number] } {
   const made = bid.nullo ? bidderTricks === 0 : bidderTricks >= bid.level
   const points: [number, number] = [0, 0]
-  points[bidTeam] = made ? bid.value : -bid.value
+  points[bidTeam] = made ? bid.value + (!bid.nullo && bidderTricks === 10 ? RULES.sweep : 0) : -bid.value
   points[1 - bidTeam] = RULES.perTrick * (bid.nullo ? bidderTricks : 10 - bidderTricks)
   return { made, points }
 }
@@ -261,7 +263,7 @@ function score(g: Game): Game {
     winner,
     result: { bidder, bid, made, tricks: g.tricks, points },
     phase: winner === null ? 'handDone' : 'gameOver',
-    log: [...g.log, `${made ? 'Made' : 'Set'}: ${bidName(bid)}, and ${side} took ${g.tricks[team]}.`],
+    log: [...g.log, `${made ? 'Made' : 'Set'}: ${bidName(bid)}, and ${side} took ${g.tricks[team]}${made && !bid.nullo && g.tricks[team] === 10 ? `, a sweep for ${RULES.sweep} extra` : ''}.`],
   }
 }
 

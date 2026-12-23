@@ -32,7 +32,7 @@ export type Settings = {
   bid: { min: number; max: number; ms: number }
   batch: number
   rand: () => number
-  /** Points a bid has to be worth to be better than passing. */
+  /** What passing is worth when nobody has bid yet. */
   passValue: number
   /** Tricks to take off what the solver expects of a bid. */
   caution: number
@@ -75,7 +75,7 @@ function likelyDiscards(cards: Card[], bid: Bid): Card[] {
  * the number of cards it has, none of a suit it has shown it's out of, and,
  * where it bid a suit, at least four trumps in it to start with.
  */
-function sampleOwners(g: Game, me: Seat, rand: () => number): Uint8Array {
+export function sampleOwners(g: Game, me: Seat, rand: () => number): Uint8Array {
   const owner = new Uint8Array(45).fill(OUT)
   for (const c of g.hands[me]) owner[c] = me
   const bidder = g.high && g.phase !== 'bidding' ? g.high.seat : null
@@ -91,7 +91,7 @@ function sampleOwners(g: Game, me: Seat, rand: () => number): Uint8Array {
     return s !== me && c && c !== 'pass' && !c.nullo && c.trump !== NO_TRUMP
   })
   for (let attempt = 0; ; attempt++) {
-    const strict = attempt < 40
+    const strict = attempt < 150
     const left = [...room]
     const got: Card[][] = [[], [], [], []]
     let fits = true
@@ -101,7 +101,7 @@ function sampleOwners(g: Game, me: Seat, rand: () => number): Uint8Array {
     if (g.voids.some((v) => v.length > 0)) order.sort((a, b) => holders(a).length - holders(b).length)
     let spare = unseen.length - room.reduce((a, b) => a + b, 0)
     for (const c of order) {
-      const can = (attempt < 60 ? holders(c) : [0, 1, 2, 3]).filter((s) => left[s] > 0)
+      const can = (attempt < 170 ? holders(c) : [0, 1, 2, 3]).filter((s) => left[s] > 0)
       // Each open place is as likely as any other.
       let places = spare
       for (const s of can) places += left[s]
@@ -131,6 +131,12 @@ function sampleOwners(g: Game, me: Seat, rand: () => number): Uint8Array {
         return [...got[s], ...played[s]].filter((c) => suitOf(c, b.trump) === b.trump).length >= 4
       })
       if (!believable) continue
+      // A seat that bid nullo has few high cards it can't duck with.
+      const low = [0, 1, 2, 3].every((s) => {
+        const c = g.calls[s]
+        return s === me || s === bidder || !c || c === 'pass' || !c.nullo || nulloDanger([...got[s], ...played[s]]) <= 14
+      })
+      if (!low) continue
     }
     got.forEach((h, s) => h.forEach((c) => (owner[c] = s)))
     if (bidder !== null && bidder !== me) for (const c of likelyDiscards(got[bidder], g.high!.bid)) owner[c] = OUT
@@ -244,31 +250,50 @@ async function chooseCall(g: Game, s: Settings): Promise<Action> {
   const tests: { bid: Bid; counts: number[] }[] = trumps.map(({ t }) => ({ bid: open.find((b) => !b.nullo && b.trump === t)!, counts: [] }))
   if (open.includes(NULLO) && nulloDanger(hand) < 16) tests.push({ bid: NULLO, counts: [] })
   if (tests.length === 0) return { type: 'call', call: 'pass', why: 'nothing worth testing' }
+  // If someone has already bid, passing means playing their contract: test that
+  // too, on the same deals, instead of guessing what passing is worth.
+  const standing = g.high
+  const standingCounts: number[] = []
   await sample(
     s,
     s.bid,
     () => {
       const owner = sampleOwners(g, me, s.rand)
       const kitty = DECK.filter((c) => owner[c] === OUT)
-      return tests.map(({ bid }) => {
+      const passed: Position[] = []
+      if (standing) {
+        const o = owner.slice()
+        const theirs = DECK.filter((c) => owner[c] === standing.seat)
+        for (const c of kitty) o[c] = standing.seat
+        for (const c of discardChoices([...theirs, ...kitty], standing.bid, 1)[0]) o[c] = OUT
+        passed.push(opening(o, standing.bid, standing.seat))
+      }
+      const mine = tests.map(({ bid }) => {
         const o = owner.slice()
         for (const c of kitty) o[c] = me
         for (const c of discardChoices([...hand, ...kitty], bid, 1)[0]) o[c] = OUT
         return opening(o, bid, me)
       })
+      return [...mine, ...passed]
     },
-    (answers) => answers.forEach((a, k) => tests[k].counts.push(a[0])),
+    (answers) => {
+      tests.forEach((t, k) => t.counts.push(answers[k][0]))
+      if (standing) standingCounts.push(answers[tests.length][0])
+    },
   )
   const team = teamOf(me)
   // The solver lets everyone see all the cards, which flatters the bidder: real
   // hands take fewer tricks than it says. Part of a trick is a chance of one.
   const whole = Math.floor(s.caution)
   const part = s.caution - whole
-  const value = (b: Bid, n: number) => {
-    if (b.nullo) return margin(b, team, n, team)
-    const at = (k: number) => margin(b, team, Math.max(0, n - k), team)
+  const value = (b: Bid, n: number, side: Team = team) => {
+    if (b.nullo) return margin(b, side, n, team)
+    const at = (k: number) => margin(b, side, Math.max(0, n - k), team)
     return (1 - part) * at(whole) + part * at(whole + 1)
   }
+  const passing = standing
+    ? standingCounts.reduce((sum, n) => sum + value(standing.bid, n, teamOf(standing.seat)), 0) / standingCounts.length
+    : s.passValue
   let best: { bid: Bid; v: number; mean: number } | null = null
   const seen: string[] = []
   for (const { bid, counts } of tests) {
@@ -280,8 +305,8 @@ async function chooseCall(g: Game, s: Settings): Promise<Action> {
     }
     if (top) seen.push(`${bidName(top.bid)} ${signed(top.v)} (${(counts.reduce((x, n) => x + n, 0) / counts.length).toFixed(1)} tricks)`)
   }
-  const why = `${tests[0].counts.length} deals: ${seen.join(', ')}; passing ${s.passValue}`
-  if (!best || best.v <= s.passValue) return { type: 'call', call: 'pass', why }
+  const why = `${tests[0].counts.length} deals: ${seen.join(', ')}; passing ${signed(passing)}`
+  if (!best || best.v <= passing) return { type: 'call', call: 'pass', why }
   s.onBid?.(best.mean)
   return { type: 'call', call: best.bid, why }
 }

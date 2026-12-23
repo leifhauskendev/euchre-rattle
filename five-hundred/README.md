@@ -45,9 +45,10 @@ The WebAssembly is 5,336 bytes, with this SHA-256:
   shown you're out of.
 - A made bid scores its value, and a missed one loses it. Defenders score 10 a trick either
   way. In nullo they score 10 for each trick the bidder takes.
+- Making a bid and taking all ten tricks earns 100 more. Nullo has no such bonus.
 - 500 wins, and if both sides get there on one hand the bidders win. Minus 500 loses.
 
-Taking all ten tricks earns no bonus. The values are in `RULES` in `src/engine/game.ts`.
+The values are in `RULES` in `src/engine/game.ts`.
 
 ## The bots
 
@@ -55,9 +56,10 @@ A bot deals the cards it can't see at random, many times, in ways that fit what 
 how many cards each seat has, the suits they've shown they're out of, and what they bid.
 The solver plays each deal out perfectly, and the bot takes the choice with the best average
 points. The solver lets everyone see all the cards, which flatters the bidder, so bids are
-judged on one trick fewer than it expects.
+judged on one trick fewer than it expects. If someone has already bid, the bot also plays
+out their contract on the same deals, to see what passing is worth.
 
-Over 100 deals, each played both ways, two solver bots beat two rule-of-thumb bots by 34
+An earlier version was measured over 100 deals, each played both ways: two solver bots beat two rule-of-thumb bots by 34
 points a hand, give or take 23. They made 78% of their bids.
 
 ## Looking back at hands

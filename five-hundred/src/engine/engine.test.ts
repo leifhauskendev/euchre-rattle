@@ -47,6 +47,24 @@ describe('bids and scores', () => {
     const k = ALL_BIDS.indexOf(NULLO)
     expect([bidName(ALL_BIDS[k - 1]), bidName(ALL_BIDS[k + 1])]).toEqual(['8 spades', '8 clubs'])
   })
+  it('taking all ten on a made bid earns 100 more', () => {
+    expect(handPoints(bidOf(8, H), 0, 10)).toEqual({ made: true, points: [400, 0] })
+    expect(handPoints(bidOf(8, H), 0, 9)).toEqual({ made: true, points: [300, 10] })
+    expect(handPoints(NULLO, 0, 10)).toEqual({ made: false, points: [-250, 100] })
+  })
+  it('scores add up from hand to hand', () => {
+    const rand = seeded(77)
+    let g = newGame(rand)
+    let sum = [0, 0]
+    while (g.phase !== 'gameOver') {
+      if (g.phase === 'handDone') g = apply(g, { type: 'next' }, rand)
+      else g = apply(g, rulesAction(g), rand)
+      if (g.result && g.phase !== 'trickDone') {
+        sum = [sum[0] + g.result.points[0], sum[1] + g.result.points[1]]
+        expect(g.scores).toEqual(sum)
+      }
+    }
+  })
   it('defenders always score their tricks', () => {
     expect(handPoints(bidOf(7, H), 0, 8)).toEqual({ made: true, points: [200, 20] })
     expect(handPoints(bidOf(7, H), 1, 6)).toEqual({ made: false, points: [40, -200] })

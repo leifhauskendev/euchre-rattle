@@ -261,6 +261,20 @@ body {
   font-weight: 700;
   color: var(--gold);
 }
+.sums {
+  margin: 0 auto 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sums th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--muted);
+  padding-right: 14px;
+}
+.sums td {
+  text-align: right;
+  padding: 1px 5px;
+}
 .buttons {
   display: flex;
   flex-wrap: wrap;
