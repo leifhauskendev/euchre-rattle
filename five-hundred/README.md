@@ -13,8 +13,22 @@ npm run dev        # play at http://localhost:5173
 npm test           # rules, whole games, and the solver against a plain search
 npm run build      # one self-contained dist/index.html
 npm run match      # solver bots against rule-of-thumb bots, each deal played both ways
-npm run solver     # recompile the solver after changing it (needs: pip install ziglang)
+npm run solver     # recompile the solver after changing it
 ```
+
+## Rebuilding the solver
+
+`src/engine/solver-wasm.ts` is `solver/solver.c` compiled to WebAssembly and stored as
+base64. You can rebuild it and get the same bytes. The compiler is Zig 0.17.1, pinned by
+hash in `solver/requirements.txt`, and the build command is in `solver/build.sh`.
+
+```sh
+python3 -m pip install --require-hashes -r solver/requirements.txt
+solver/build.sh --check   # rebuild, and fail unless it matches the committed file
+```
+
+The WebAssembly is 5,336 bytes, with this SHA-256:
+`76c69d3539774164a7fb37a247523f93cc766740ea542bcbd6d8eb7f82eb96ec`
 
 ## House rules
 
