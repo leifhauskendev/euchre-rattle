@@ -1,6 +1,6 @@
 """Pfeffer's rules, written in Rattle and proved."""
 
-module(name = "pfeffer")
+module(name = "pfeffer", version = "0.1.0")
 
 bazel_dep(name = "rattle")
 

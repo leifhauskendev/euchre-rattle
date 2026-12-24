@@ -19,11 +19,13 @@ This is step 1 of a larger plan:
 2. **Double-dummy solver**: with every hand visible, find the best play by minimax, and prove
    that the fast alpha-beta search returns the same value as plain minimax.
 3. **Hidden hands**: average over every deal that fits what a player can see, to rate bids and
-   plays, and prove the engine computes exactly that average.
+   plays. What's proved so far is that the card it plays is a legal one, not that it's the best.
 
-> **Status: steps 1, 2 and 3 are proved.** `bazel build //:pfeffer`
-> succeeds: every function meets its contract and every theorem below checks, with no axioms. Rattle itself is a research preview
-> with known holes, so read this as "proved, if Rattle and AnTT are sound".
+> **Status: steps 1 and 2 are proved, and step 3 only in part.** `bazel build //:pfeffer`
+> succeeds: every function meets its contract and every theorem below checks, with no axioms.
+> But the contract for `choose`, in step 3, says only that it returns a legal card or 255, for no
+> card. Nothing proves that it picks the card with the best total. Rattle itself is a research
+> preview with known holes, so read "proved" as "proved, if Rattle and AnTT are sound".
 
 ## Play it
 
@@ -62,8 +64,9 @@ in TypeScript, and they move into Rattle next.
 
 ### What's proved
 
-Each function in `src/lib.rt` is proved to compute its definition in `specs/Lib.antt`, and to
-be total: it never panics, overflows or loops forever. On top of that, `proofs/Rules.antt`
+Each function in `src/lib.rt`, apart from `total_value` and `choose` in step 3, is proved to
+compute its definition in `specs/Lib.antt`. All of them are proved total: they never panic,
+overflow or loop forever. On top of that, `proofs/Rules.antt`
 proves these facts about the rules:
 
 - The left bower follows as trump, for each trump suit.
@@ -95,7 +98,9 @@ the cards left.
 
 `choose` takes deals that fit what the seat to move knows, its own hand and the trick so
 far, adds up each legal card's value over them with the solver, and returns the best card
-for its side. It's proved always to return a card that seat may play. The command line's
+for its side. Only part of that is proved: it returns a card that seat may play, or 255 for no
+card. A version that always returned 255 would pass the same proofs. That it picks the best
+card, and that the values add up right, rests on the code and on testing. The command line's
 `choose` command makes the deals: it keeps the seat's own hand and deals the cards it can't
 see at random to the other seats, keeping each seat's count and the suits it's known to be
 out of. `bidvalue` averages the tricks a hand takes with a given trump over random deals,
