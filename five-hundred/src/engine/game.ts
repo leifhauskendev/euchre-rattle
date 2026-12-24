@@ -244,18 +244,23 @@ export function handPoints(bid: Bid, bidTeam: Team, bidderTricks: number): { mad
   return { made, points }
 }
 
+/**
+ * Who has won at these scores, if anyone. Reaching 500 wins, and if both do on
+ * one hand the bidders win. Falling to minus 500 loses.
+ */
+export function winnerAt(scores: [number, number], bidTeam: Team): Team | null {
+  const other = (1 - bidTeam) as Team
+  if (scores[bidTeam] >= RULES.target) return bidTeam
+  if (scores[other] >= RULES.target || scores[bidTeam] <= -RULES.target) return other
+  return null
+}
+
 function score(g: Game): Game {
   const { seat: bidder, bid } = g.high!
   const team = teamOf(bidder)
   const { made, points } = handPoints(bid, team, g.tricks[team])
   const scores: [number, number] = [g.scores[0] + points[0], g.scores[1] + points[1]]
-  // Reaching 500 wins, and if both do on one hand the bidders win. Falling to
-  // minus 500 loses.
-  const other = (1 - team) as Team
-  let winner: Team | null = null
-  if (scores[team] >= RULES.target) winner = team
-  else if (scores[other] >= RULES.target) winner = other
-  else if (scores[team] <= -RULES.target) winner = other
+  const winner = winnerAt(scores, team)
   const side = team === 0 ? 'your side' : 'their side'
   return {
     ...g,

@@ -56,11 +56,12 @@ async function botAction(g: Game, pool: Pool | null): Promise<Action> {
     return await solverAction(g, {
       solve: pool.solve,
       play: { min: 12, max: 80, ms: 900 },
-      bid: { min: 12, max: 48, ms: 1200 },
+      bid: { min: 24, max: 96, ms: 1500 },
       batch: pool.threads * 2,
       rand: Math.random,
       passValue: -20,
-      caution: 1,
+      edge: 10,
+      partnerEdge: 150,
     })
   } catch {
     return rulesAction(g)

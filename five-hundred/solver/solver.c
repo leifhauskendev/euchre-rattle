@@ -2,9 +2,9 @@
 // everyone plays perfectly. It is NOT proved, unlike the Pfeffer solver in
 // ../../src/lib.rt. The tests check it against a plain search instead.
 //
-// It is alpha-beta search with three speedups: likely winners are tried first,
-// cards that touch in one hand are tried once, and positions already solved are
-// remembered. Build it with solver/build.sh.
+// It is alpha-beta search with four speedups: likely winners are tried first,
+// cards that touch in one hand are tried once, winners that can be cashed at once
+// are counted without playing them, and positions already solved are remembered. Build it with solver/build.sh.
 //
 // Card numbers outside: suit * 11 + rank, suits C D H S, ranks 4 to ace, and 44
 // for the joker. Inside, each suit is 13 bits in order of strength:
@@ -67,12 +67,63 @@ static int beats(int c, int best) {
 
 static int turn(int seat, int k, int led, int best, int bseat, u64 trick, int need, int left);
 
+// Tricks the leader can take at once by leading winners.
+static int quick(u64 all, int lead) {
+  u64 mine = H[lead], theirs = 0;
+  int n = 0;
+  for (int s = 0; s < 4; s++)
+    if ((cmask >> s & 1) != (cmask >> lead & 1)) theirs |= H[s];
+  // Once they have nothing to trump with, plain suits run too.
+  int safe = !(theirs & (trump < 4 ? SM(trump) : 1ull << JOKER));
+  // Trumps first: running them all out makes the rest safe.
+  for (int i = 0; i < 4; i++) {
+    int s = trump < 4 ? (trump + i) & 3 : i;
+    if (s != trump && !safe) break;
+    u64 left = all & SM(s), own = mine & SM(s);
+    if (!own) continue;
+    int k = 0;
+    for (; left && own >> top_of(left) & 1; left ^= 1ull << top_of(left)) k++;
+    // When nobody else has any left, the small ones win as well.
+    int most = 0;
+    for (int q = 0; q < 4; q++)
+      if (q != lead) {
+        int m = __builtin_popcountll(H[q] & SM(s));
+        if (m > most) most = m;
+      }
+    n += k >= most ? __builtin_popcountll(own) : k;
+    if (s == trump && k >= most) safe = 1;
+  }
+  return n;
+}
+
 // From the start of a trick led by `lead`, does the counted side take `need`
 // or more of the `left` tricks?
 static int start(int lead, int need, int left) {
   if (need <= 0) return 1;
   if (need > left) return 0;
+  if (left == 1) {
+    // One card each: just see who wins. A lone joker names whatever it likes,
+    // and nothing beats it.
+    int best = top_of(H[lead]), who = lead;
+    for (int s = next_seat(lead); s != lead; s = next_seat(s))
+      if (beats(top_of(H[s]), best)) best = top_of(H[s]), who = s;
+    return cmask >> who & 1;
+  }
   u64 all = H[0] | H[1] | H[2] | H[3];
+  if (!nullo) {
+    int mine = cmask >> lead & 1, w = quick(all, lead);
+    if (mine ? w >= need : left - w < need) return mine;
+    if (trump < 4 && (all & SM(trump))) {
+      // The highest trumps left, all in one hand, are sure tricks whoever leads.
+      u64 t = all & SM(trump);
+      int seat = 0, n = 0;
+      while (!(H[seat] >> top_of(t) & 1)) seat++;
+      for (; t && H[seat] >> top_of(t) & 1; t ^= 1ull << top_of(t)) n++;
+      int own = cmask >> seat & 1;
+      // The side on lead can cash its winners in plain suits only after these.
+      if (own ? n >= need : left - n < need) return own;
+    }
+  }
   // The position with gone cards squeezed out: who holds each card that's left.
   u64 x = H[1] | H[3], y = H[2] | H[3], a = 0, b = 0;
   int at = 0;
@@ -89,26 +140,17 @@ static int start(int lead, int need, int left) {
   b |= (y >> JOKER & 1) << 44 | lengths << 45 | (all >> JOKER & 1) << 61;
   u64 h = (a * 0x9E3779B97F4A7C15ull) ^ (b * 0xC2B2AE3D27D4EB4Full);
   h ^= h >> 29;
-  Entry *e = &table[h & ((1 << TABLE_BITS) - 1)];
+  // Two places to look. The one with more tricks left is worth more, so the
+  // other gives way.
+  Entry *e = &table[h & ((1 << TABLE_BITS) - 2)];
+  if (!(e->gen == generation && e->a == a && e->b == b)) {
+    Entry *f = e + 1;
+    int here = f->gen == generation && f->a == a && f->b == b;
+    if (here || (e->gen == generation && (e->a >> 47 & 15) >= left)) e = f;
+  }
   if (e->gen == generation && e->a == a && e->b == b) {
     if (e->lo >= need) return 1;
     if (e->hi < need) return 0;
-  }
-  if (!nullo && trump < 4) {
-    // The highest trumps left, if the leader holds them, are sure tricks.
-    u64 t = all & SM(trump);
-    int n = 0;
-    while (t) {
-      int c = top_of(t);
-      if (!(H[lead] >> c & 1)) break;
-      n++;
-      t ^= 1ull << c;
-    }
-    if (cmask >> lead & 1) {
-      if (n >= need) return 1;
-    } else if (left - n < need) {
-      return 0;
-    }
   }
   int r = turn(lead, 0, -1, -1, -1, 0, need, left);
   if (!(e->gen == generation && e->a == a && e->b == b)) {
@@ -134,6 +176,16 @@ static int after(int seat, int k, int led, int best, int bseat, u64 trick, int c
   return turn(next_seat(seat), k + 1, led, b, bs, trick | 1ull << c, need, left);
 }
 
+// Whether `seat` could win a trick led in `led` over the card `best`.
+static int can_beat(int seat, int led, int best) {
+  u64 h = H[seat], f = h & SM(led);
+  if (f) return beats(top_of(f), best);
+  if (!h) return 0;
+  if (trump == 4) return h >> JOKER & 1 && best != JOKER;
+  f = h & SM(trump);
+  return f && beats(top_of(f), best);
+}
+
 static int turn(int seat, int k, int led, int best, int bseat, u64 trick, int need, int left) {
   u64 hand = H[seat], m = hand;
   if (k) {
@@ -150,14 +202,36 @@ static int turn(int seat, int k, int led, int best, int bseat, u64 trick, int ne
     int s = suit_of(c);
     u64 higher = in_play & SM(s) & ~((2ull << c) - 1);
     if (higher && (hand >> __builtin_ctzll(higher) & 1)) continue;  // touches a higher card here
-    int v, r = s == 4 ? 20 : c % 13;
+    int v, more = 0, r = s == 4 ? 20 : c % 13;
     if (!k) {
-      v = nullo ? -r : !higher ? 100 + (s == trump ? 20 : 0) : (s == trump ? -5 : 0) - r;
+      int l = s == 4 ? 0 : s, a = next_seat(seat), z = (seat + 3) & 3;
+      if (!nullo) {
+        // Sure winners first, then cards to a partner who will win the trick.
+        int threat = can_beat(a, l, c) || can_beat(z, l, c), p = (seat + 2) & 3;
+        u64 f = H[p] & SM(l);
+        int pc = f ? top_of(f) : trump < 4 && H[p] & SM(trump) ? top_of(H[p] & SM(trump)) : -1;
+        if (!threat) v = 100 + (s == trump ? 20 : 0) + (r >> 2);
+        else if (pc >= 0 && !can_beat(a, l, pc) && !can_beat(z, l, pc)) v = 60 - r;
+        else v = (s == trump ? -5 : 0) - r;
+      } else {
+        v = -r;
+      }
     } else {
       int w = beats(c, best), partner = (cmask >> bseat & 1) == counted;
+      // Better still if it holds up, or partner can take over.
+      if (!nullo && k < size - 1) {
+        int bc = w ? c : best, bs = w ? seat : bseat, a = next_seat(seat), over = can_beat(a, led, bc);
+        if ((cmask >> bs & 1) == counted) {
+          if (!over) more = 30;
+        } else if (k == 1) {
+          int p = next_seat(a);
+          if (can_beat(p, led, best)) more = 30;
+        }
+      }
       if (nullo) v = counted ? (w ? -r : 50 + r + (s == 4 ? 50 : 0)) : (w ? -r : 20 - r);
       else v = w ? (partner ? -20 - r : 60 - r - (s == trump ? 5 : 0)) : -r - (s == trump ? 20 : 0);
     }
+    v += more;
     int i = n++;
     while (i && scores[i - 1] < v) {
       scores[i] = scores[i - 1];

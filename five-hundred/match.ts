@@ -2,7 +2,7 @@
 // twice with the same cards, with the teams swapped, so the luck of the cards
 // mostly cancels out.
 //
-//   npm run match -- [DEALS] [SEED] [PLAY SAMPLES] [BID SAMPLES] [PASS VALUE] [CAUTION]
+//   npm run match -- [DEALS] [SEED] [PLAY SAMPLES] [BID SAMPLES] [PASS VALUE] [EDGE] [PARTNER EDGE]
 
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -11,7 +11,7 @@ import { type Settings, solverAction } from './src/engine/bots.ts'
 import { rulesAction } from './src/engine/rules-bot.ts'
 import { loadSolver } from './src/engine/solver.ts'
 
-const [DEALS = 40, SEED = 1, PLAY = 20, BID = 16, PASS = -20, CAUTION = 1] = process.argv.slice(2).map(Number)
+const [DEALS = 40, SEED = 1, PLAY = 20, BID = 16, PASS = -20, EDGE = 10, PARTNER = 150] = process.argv.slice(2).map(Number)
 
 function seeded(seed: number) {
   let s = seed >>> 0
@@ -59,7 +59,8 @@ if (!isMainThread) {
       batch: 8,
       rand: seeded(seed + 3),
       passValue: PASS,
-      caution: CAUTION,
+      edge: EDGE,
+      partnerEdge: PARTNER,
     }
     parentPort!.postMessage([await playHand(settings, seed, 0), await playHand(settings, seed, 1)])
   }
@@ -91,7 +92,7 @@ if (!isMainThread) {
     const pct = own.length ? Math.round((100 * own.filter((h) => h.made).length) / own.length) : 0
     return `${own.length} bids, ${pct}% made; levels 6-10: ${levels}; nullo ${nullo.filter((h) => h.made).length} of ${nullo.length}`
   }
-  console.log(`${DEALS} deals, each played twice; ${PLAY} samples a play, ${BID} a bid, pass worth ${PASS}, caution ${CAUTION}`)
+  console.log(`${DEALS} deals, each played twice; ${PLAY} samples a play, ${BID} a bid, pass worth ${PASS}, edge ${EDGE}, over a partner ${PARTNER}`)
   const over = hands.flatMap((h) => (h.over === null ? [] : [h.over]))
   console.log(`Solver optimism:  expected ${(over.reduce((a, b) => a + b, 0) / over.length).toFixed(2)} tricks more than it took, over ${over.length} bids`)
   console.log(`Margin per hand:  ${mean.toFixed(1)} points to the solver bots, give or take ${(2 * error).toFixed(1)}`)

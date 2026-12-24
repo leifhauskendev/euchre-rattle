@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { type Card, type Suit, type Trump, DECK, JOKER, beats, legalFrom, strength, suitOf, trickWinner } from './cards.ts'
-import { ALL_BIDS, NULLO, type Game, allowedBids, apply, bidName, bidOf, handPoints, newGame } from './game.ts'
+import { ALL_BIDS, NULLO, type Game, allowedBids, apply, bidName, bidOf, handPoints, newGame, winnerAt } from './game.ts'
 import { type Position, loadSolver } from './solver.ts'
+import { expected, gain } from './bots.ts'
 import { rulesAction } from './rules-bot.ts'
 
 const c = (s: string): Card => (s === 'joker' ? JOKER : 'CDHS'.indexOf(s.slice(-1)) * 11 + ['4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'].indexOf(s.slice(0, -1)))
@@ -185,5 +186,20 @@ describe('the solver agrees with a plain search', () => {
     }
     expect(checked).toBeGreaterThan(1000)
   }, 120000)
+
+  it('the bots know what a hand is worth at this score', () => {
+    // Defenders at 480 win with two tricks, so a bid that gives them up is a loss.
+    expect(gain(bidOf(7, H), 1, 8, 0, [480, -220])).toBeGreaterThan(0)
+    expect(gain(bidOf(7, H), 1, 8, 0, [0, 0])).toBeLessThan(0)
+    // A bid the solver only just makes is worth less than one with a trick to spare.
+    expect(expected(bidOf(7, H), 0, 7, 0, [0, 0])).toBeLessThan(expected(bidOf(7, H), 0, 8, 0, [0, 0]))
+    expect(expected(bidOf(7, H), 0, 7, 0, [0, 0])).toBeCloseTo(-expected(bidOf(7, H), 0, 7, 1, [0, 0]))
+  })
+  it('both sides reaching 500 is a win for the bidders', () => {
+    expect(winnerAt([500, 510], 0)).toBe(0)
+    expect(winnerAt([500, 510], 1)).toBe(1)
+    expect(winnerAt([-500, 0], 0)).toBe(1)
+    expect(winnerAt([490, -490], 0)).toBe(null)
+  })
 })
 

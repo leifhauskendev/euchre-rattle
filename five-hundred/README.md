@@ -53,14 +53,20 @@ The values are in `RULES` in `src/engine/game.ts`.
 ## The bots
 
 A bot deals the cards it can't see at random, many times, in ways that fit what it knows:
-how many cards each seat has, the suits they've shown they're out of, and what they bid.
-The solver plays each deal out perfectly, and the bot takes the choice with the best average
-points. The solver lets everyone see all the cards, which flatters the bidder, so bids are
-judged on one trick fewer than it expects. If someone has already bid, the bot also plays
-out their contract on the same deals, to see what passing is worth.
+how many cards each seat has, the suits they've shown they're out of, and what they bid or
+that they passed. The solver plays each deal out perfectly, and the bot takes the choice that
+helps most, on average, to win the game from the current score.
 
-An earlier version was measured over 100 deals, each played both ways: two solver bots beat two rule-of-thumb bots by 34
-points a hand, give or take 23. They made 78% of their bids.
+The solver lets everyone see all the cards, which flatters the bidder. So a bid counts as
+likely, not certain, to go the way the solver says: one it just makes is made 72% of the time,
+measured over 177 hands. If someone has already bid, the bot also plays out their contract on
+the same deals, to see what passing is worth, and it needs a much better case to bid over its
+partner than over an opponent.
+
+Over 136 whole games, two of these bots won 89 (65%, give or take 9) against two of the
+version before. They did it by judging the score, not by scoring more: points a hand came out
+even. They bid a lot, and made 59% of their bids. The bar for bidding over a partner has been
+raised since, from 100 to 150.
 
 ## Looking back at hands
 
