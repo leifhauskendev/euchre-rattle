@@ -13,8 +13,8 @@
 
 import { availableParallelism, homedir } from 'node:os'
 import { join } from 'node:path'
-import { type Game, type Seat, type Team, apply, bidName, newGame, teamOf } from '../app/src/engine/game.ts'
-import { botCall, botGive, botPlay, botTrump } from '../app/src/engine/bots.ts'
+import { type Game, type Seat, type Team, apply, bidName, newGame, teamOf } from '../app/src/pfeffer/engine/game.ts'
+import { botCall, botGive, botPlay, botTrump } from '../app/src/pfeffer/engine/bots.ts'
 import { startPool } from './engine.ts'
 import { type Asker, type Voids, engineCall, engineGive, enginePlay, engineTrump, noVoids, noteVoid, pointsCall, pointsPlay, pointsTrump } from './bots.ts'
 

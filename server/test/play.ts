@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
-import { type Action, type Game, allowedCalls, legalCards } from '../../app/src/engine/game.ts'
+import { type Action, type Game, allowedCalls, legalCards } from '../../app/src/pfeffer/engine/game.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PORT = 18000 + Math.floor(Math.random() * 1000)

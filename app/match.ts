@@ -6,10 +6,10 @@
 
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { type Game, type Team, apply, newGame, teamOf } from './src/engine/game.ts'
-import { type Settings, solverAction } from './src/engine/bots.ts'
-import { rulesAction } from './src/engine/rules-bot.ts'
-import { loadSolver } from './src/engine/solver.ts'
+import { type Game, type Team, apply, newGame, teamOf } from './src/five-hundred/engine/game.ts'
+import { type Settings, solverAction } from './src/five-hundred/engine/bots.ts'
+import { rulesAction } from './src/five-hundred/engine/rules-bot.ts'
+import { loadSolver } from './src/five-hundred/engine/solver.ts'
 
 const [DEALS = 40, SEED = 1, PLAY = 20, BID = 16, PASS = -20, EDGE = 10, PARTNER = 150] = process.argv.slice(2).map(Number)
 

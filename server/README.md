@@ -1,6 +1,7 @@
 # Pfeffer game server
 
-Serves the table and plays the three bots with the Rattle engine, over a WebSocket.
+Serves the app and plays Pfeffer's three bots with the Rattle engine, over a WebSocket. Five
+Hundred is in the app too, and doesn't use the server.
 The browser only ever gets its own hand; the other hands reach it face down.
 
 | File | Contents |
@@ -31,18 +32,18 @@ game never stalls.
 3. Get the code, and the engine you copied from the build server:
 
    ```sh
-   git clone https://github.com/leifhauskendev/pfeffer-rattle.git
+   git clone https://github.com/leifhauskendev/euchre-rattle.git
    cp /mnt/c/Users/leifh/cli ~/cli && chmod +x ~/cli
    ```
 
 4. Build the table and start the server:
 
    ```sh
-   cd ~/pfeffer-rattle/app && npm install && npm run build
+   cd ~/euchre-rattle/app && npm install && npm run build
    cd ../server && npm install && npm start
    ```
 
-5. Open http://localhost:8080 in your Windows browser. The line under the log says
+5. Open http://localhost:8080 in your Windows browser and pick Pfeffer. The line under the log says
    which bots you're playing against.
 
 `PFEFFER_ENGINE` sets where the engine is (by default `~/cli`), and `PORT` the port.

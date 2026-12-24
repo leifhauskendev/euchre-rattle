@@ -2,7 +2,7 @@
 // rule-of-thumb bot if the engine is missing or its answer isn't usable, so a
 // game never stalls.
 
-import { type Card, type Suit, type Trump, SUITS, effectiveSuit, fullDeck, sameCard, standing } from '../app/src/engine/cards.ts'
+import { type Card, type Suit, type Trump, SUITS, effectiveSuit, fullDeck, sameCard, standing } from '../app/src/pfeffer/engine/cards.ts'
 import {
   type Bid,
   type BidCall,
@@ -16,9 +16,9 @@ import {
   ledSuit,
   next,
   partnerOf,
-} from '../app/src/engine/game.ts'
-import { botCall, botGive, botPlay, botTrump } from '../app/src/engine/bots.ts'
-import { bidName } from '../app/src/engine/game.ts'
+} from '../app/src/pfeffer/engine/game.ts'
+import { botCall, botGive, botPlay, botTrump } from '../app/src/pfeffer/engine/bots.ts'
+import { bidName } from '../app/src/pfeffer/engine/game.ts'
 /** Anything that answers engine commands: one process or a pool of them. */
 export type Asker = { ask(command: string): Promise<string> }
 

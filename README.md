@@ -1,7 +1,16 @@
-# pfeffer-rattle
+# euchre-rattle
 
-The rules of play for **Pfeffer**, the Euchre-family trick-taking card game, written in
-[Rattle](https://github.com/anthropics/rattle), Anthropic's research language for proved code.
+Card games in the Euchre family, with bots that work out their plays by solving the deals:
+
+- **Pfeffer**, with rules and a solver proved in
+  [Rattle](https://github.com/anthropics/rattle), Anthropic's research language for proved code.
+- **Five Hundred**, with an unproved solver that runs in the browser.
+
+Both are played in one app, in `app/`. The rest of this page is about the proved Pfeffer engine.
+
+## The proved engine
+
+The rules of play for Pfeffer, a trick-taking card game, written in Rattle.
 
 This is step 1 of a larger plan:
 
@@ -18,15 +27,12 @@ This is step 1 of a larger plan:
 
 ## Play it
 
-`app/` holds a React table for playing Pfeffer against three bots, with the house rules
-listed in [`app/README.md`](app/README.md). Opened from the game server in `server/`, its
+`app/` is a React app with both games. Opened from the game server in `server/`, its Pfeffer
 bots use the proved Rattle engine; [`server/README.md`](server/README.md) has the steps for
-running it on Windows with WSL. Opened on its own, the table plays with rule-of-thumb bots.
-
-## Five Hundred
-
-`five-hundred/` is a second game, 500 with the 45-card American deck and nullo, playable in the
-browser. Its solver isn't proved: see [`five-hundred/README.md`](five-hundred/README.md).
+running it on Windows with WSL. Opened on its own, Pfeffer has rule-of-thumb bots.
+Five Hundred plays the same either way. The house rules are in
+[`app/src/pfeffer/README.md`](app/src/pfeffer/README.md) and
+[`app/src/five-hundred/README.md`](app/src/five-hundred/README.md).
 
 ## What's here
 
@@ -116,8 +122,8 @@ This takes 4 to 6 hours on 12 cores.
 
 ```sh
 git clone https://github.com/anthropics/rattle.git
-git clone https://github.com/leifhauskendev/pfeffer-rattle.git
-cd pfeffer-rattle
+git clone https://github.com/leifhauskendev/euchre-rattle.git
+cd euchre-rattle
 bazel run //:pfeffer.dev    # fast loop: lists each open goal
 bazel build //:pfeffer      # the verdict: exits 0 only if every proof checks
 ```

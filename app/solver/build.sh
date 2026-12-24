@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles solver.c to WebAssembly and stores it in ../src/engine/solver-wasm.ts,
+# Compiles solver.c to WebAssembly and stores it in ../src/five-hundred/engine/solver-wasm.ts,
 # so the page needs no other file.
 #
 #   solver/build.sh           rebuild it
@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")"
 PYTHON=${PYTHON:-python3}
 ZIG=0.17.1
-OUT=../src/engine/solver-wasm.ts
+OUT=../src/five-hundred/engine/solver-wasm.ts
 
 found=$("$PYTHON" -m ziglang version 2>/dev/null || echo none)
 if [ "$found" != "$ZIG" ]; then

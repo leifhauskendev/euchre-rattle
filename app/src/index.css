@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --felt: #1d5b3b;
   --felt-dark: #154630;
   --ink: #1b1b1b;
@@ -30,10 +31,70 @@ body {
   gap: 12px;
 }
 
+/* Six cards leave room for bigger ones. */
+.pfeffer {
+  --card: clamp(44px, 12vw, 68px);
+}
+
+/* ---- Picking a game */
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+}
+.bar .link {
+  position: absolute;
+  left: 0;
+  top: -8px;
+  background: none;
+  color: var(--text);
+  padding: 8px 12px 8px 4px;
+}
+.picker {
+  padding-top: 32px;
+}
+.picker h1 {
+  font-size: 24px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--felt);
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+.game:hover {
+  border-color: var(--gold);
+}
+.game-name {
+  font-size: 20px;
+  font-weight: 700;
+}
+.game-state {
+  color: var(--gold);
+  font-weight: 600;
+}
+
 /* ---- Cards */
 
 .card {
-  --w: clamp(44px, 12vw, 68px);
+  --w: var(--card, clamp(42px, 11.4vw, 64px));
   width: var(--w);
   height: calc(var(--w) * 1.4);
   background: var(--paper);
@@ -90,7 +151,7 @@ body {
   font-size: 14px;
   text-align: center;
 }
-.contract .tricks {
+.muted {
   color: var(--muted);
 }
 
@@ -101,7 +162,7 @@ body {
   border-radius: 16px;
   padding: 12px;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-areas:
     '. north .'
     'west center east'
@@ -131,7 +192,8 @@ body {
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid transparent;
-  min-width: 84px;
+  min-width: 0;
+  text-align: center;
 }
 .seat.on-turn {
   border-color: var(--gold);
@@ -162,12 +224,12 @@ body {
   display: flex;
 }
 .back {
-  width: 12px;
-  height: 18px;
+  width: 11px;
+  height: 17px;
   border-radius: 2px;
   background: #8a2e2e;
   border: 1px solid #f0e6d8;
-  margin-left: -4px;
+  margin-left: -5px;
 }
 .back:first-child {
   margin-left: 0;
@@ -178,6 +240,7 @@ body {
 }
 
 .center {
+  position: relative;
   grid-area: center;
   display: grid;
   grid-template-columns: repeat(3, auto);
@@ -189,7 +252,7 @@ body {
   gap: 2px 6px;
 }
 .slot {
-  --w: clamp(44px, 12vw, 68px);
+  --w: var(--card, clamp(42px, 11.4vw, 64px));
   width: var(--w);
   height: calc(var(--w) * 1.4);
   border-radius: 8px;
@@ -212,6 +275,51 @@ body {
   outline-offset: 1px;
 }
 
+.card.joker {
+  color: #5b2a86;
+}
+.card.joker .rank {
+  font-size: calc(var(--w) * 0.24);
+}
+.named {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  /* Before play the trick area is empty, and the bids need the room: the seats
+     go in one row, with your hand above the bids. */
+  .tight .center {
+    display: none;
+  }
+  .tight {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: 'west north east south';
+    align-items: start;
+    padding: 4px;
+    gap: 0;
+  }
+  .tight .seat {
+    padding: 6px 4px;
+  }
+  .tight .back {
+    margin-left: -7px;
+  }
+  .tight .back:first-child {
+    margin-left: 0;
+  }
+  .tight ~ .controls {
+    order: 1;
+  }
+  .tight ~ :is(.log, .record, .mode) {
+    order: 2;
+  }
+}
+
 /* ---- Controls */
 
 .controls {
@@ -224,14 +332,27 @@ body {
 .controls p {
   margin: 0 0 8px;
 }
-.controls.quiet p {
-  margin: 0;
-  color: var(--muted);
+.controls p.muted:only-child {
+  margin: 4px 0;
 }
 .controls .final {
   font-size: 18px;
   font-weight: 700;
   color: var(--gold);
+}
+.sums {
+  margin: 0 auto 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sums th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--muted);
+  padding-right: 14px;
+}
+.sums td {
+  text-align: right;
+  padding: 1px 5px;
 }
 .buttons {
   display: flex;
@@ -239,15 +360,43 @@ body {
   justify-content: center;
   gap: 8px;
 }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 460px;
+  margin: 0 auto 8px;
+}
 button {
   font: inherit;
   font-weight: 600;
   border: none;
   border-radius: 8px;
-  padding: 10px 16px;
+  padding: 8px 16px;
+  min-height: 44px;
   background: var(--gold);
   color: var(--ink);
   cursor: pointer;
+}
+button small {
+  font-weight: 500;
+  font-size: 12px;
+  opacity: 0.75;
+  margin-left: 2px;
+}
+.grid button {
+  padding: 4px 2px;
+  background: var(--paper);
+  line-height: 1.15;
+}
+.grid button small {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 button.secondary {
   background: transparent;
@@ -255,7 +404,7 @@ button.secondary {
   border: 1px solid var(--muted);
 }
 button.red {
-  color: var(--red);
+  color: #a93226;
 }
 button:focus-visible {
   outline: 3px solid #fff;
@@ -267,40 +416,55 @@ button:focus-visible {
 .hand {
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: 8px 5px;
   flex-wrap: wrap;
+  padding-top: 6px;
 }
 .hand.out {
   opacity: 0.45;
 }
 .hand-card {
   padding: 0;
+  min-height: 0;
   background: none;
-  border-radius: 8px;
+  position: relative;
   transition: transform 0.1s;
 }
 .hand-card:disabled {
-  cursor: default;
-}
-.hand-card.playable:hover {
-  transform: translateY(-6px);
-}
-.hand-card.playable .card {
-  box-shadow: 0 0 0 2px var(--gold);
+  opacity: 1;
 }
 .hand-card.blocked .card {
   opacity: 0.4;
 }
-
-/* ---- Log */
-
-.mode {
-  font-size: 12px;
-  color: var(--muted);
-  text-align: center;
-  margin: 0;
+.hand-card.playable .card {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.hand-card.new::after {
+  content: 'new';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 14px;
+  padding: 0 5px;
+  border-radius: 7px;
+}
+.hand-card.picked {
+  transform: translateY(-8px);
+}
+.hand-card.picked .card {
+  background: #ffe9a8;
+}
+@media (hover: hover) {
+  .hand-card.playable:not(.picked):hover {
+    transform: translateY(-5px);
+  }
 }
 
+/* ---- Log */
 
 .log {
   font-size: 13px;
@@ -309,6 +473,21 @@ button:focus-visible {
 }
 .log p {
   margin: 2px 0;
+}
+.record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

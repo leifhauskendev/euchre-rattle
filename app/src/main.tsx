@@ -1,15 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App, { hot } from './App.tsx'
+import App from './App.tsx'
+import { hot, restore } from './saved.ts'
 
-function start(data: { game?: unknown } = {}) {
+function start(data?: unknown) {
+  restore(data)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App saved={data.game as Parameters<typeof App>[0]['saved']} />
+      <App />
     </StrictMode>,
   )
 }
 
 if (hot?.ready) hot.ready(start)
-else start(hot?.data ?? {})
+else start(hot?.data)

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { saveGame, savedGame } from '../saved.ts'
+import { CardFace, Log, Scoreboard, Sums, TableView } from '../table.tsx'
 import { type Card, type Suit, type Trump, JOKER, NO_TRUMP, RANKS, SUIT_NAME, SUIT_SYMBOL, cardName, isRed, rankOf } from './engine/cards.ts'
 import {
   type Action,
@@ -28,24 +30,6 @@ import { Recorder } from './record.ts'
 
 const BOT_DELAY = 600
 const TRICK_PAUSE = 1400
-const SAVE = 'five-hundred-game-1'
-
-type Hot = {
-  data?: { game?: Game }
-  ready?: (start: (data: { game?: Game }) => void) => void
-  snapshot?: (f: () => unknown) => void
-}
-export const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot
-
-/** The game left on this device, if there is one. */
-function stored(): Game | null {
-  try {
-    const g = JSON.parse(localStorage.getItem(SAVE) ?? 'null')
-    return g && Array.isArray(g.hands) && Array.isArray(g.taken) ? g : null
-  } catch {
-    return null
-  }
-}
 
 /** Whether the computer moves next: a bot's turn, or a trick to clear. */
 const automatic = (g: Game) => g.phase === 'trickDone' || (g.turn !== 0 && ['bidding', 'discard', 'play'].includes(g.phase))
@@ -68,8 +52,11 @@ async function botAction(g: Game, pool: Pool | null): Promise<Action> {
   }
 }
 
-export default function App({ saved }: { saved?: Game }) {
-  const [game, setGame] = useState<Game>(() => withRecord(saved ?? stored() ?? newGame()))
+/** Started once, and kept if you leave for another game and come back. */
+let threads: Promise<Pool | null> | undefined
+
+export default function FiveHundred() {
+  const [game, setGame] = useState<Game>(() => withRecord(savedGame<Game>('five-hundred') ?? newGame()))
   // undefined while the solver is starting, null if it can't run here.
   const [pool, setPool] = useState<Pool | null | undefined>(undefined)
 
@@ -84,20 +71,14 @@ export default function App({ saved }: { saved?: Game }) {
 
   useEffect(() => {
     let live = true
-    startPool().then((p) => live && setPool(p))
+    threads ??= startPool()
+    threads.then((p) => live && setPool(p))
     return () => {
       live = false
     }
   }, [])
 
-  useEffect(() => {
-    hot?.snapshot?.(() => ({ game }))
-    try {
-      localStorage.setItem(SAVE, JSON.stringify(game))
-    } catch {
-      // Nothing is kept between visits here.
-    }
-  }, [game])
+  useEffect(() => saveGame('five-hundred', game), [game])
 
   const turnKey = `${game.record.game}-${game.record.hand}-${game.record.moves.length}-${game.phase}`
   useEffect(() => {
@@ -114,11 +95,11 @@ export default function App({ saved }: { saved?: Game }) {
   const act = (a: Action) => setGame(apply(game, a))
 
   return (
-    <div className="app">
-      <Scoreboard g={game} />
-      <TableView g={game} />
+    <>
+      <Contract g={game} />
+      <Seats g={game} />
       <Yours key={turnKey} g={game} act={act} />
-      <Log g={game} />
+      <Log log={game.log} />
       {saving && (
         <div className="record">
           <span>Hand {game.record.hand} is saved for Claude to review.</span>
@@ -130,116 +111,68 @@ export default function App({ saved }: { saved?: Game }) {
       <p className="mode">
         {pool === undefined ? 'Starting the bots…' : pool ? 'Bots: solver, playing for points' : "Bots: rules of thumb (the solver couldn't start here)"}
       </p>
-    </div>
+    </>
   )
 }
 
-function CardFace({ card }: { card: Card }) {
-  if (card === JOKER) {
-    return (
-      <span className="card joker" role="img" aria-label="joker">
-        <span className="rank">Joker</span>
-        <span className="suit">★</span>
-      </span>
-    )
-  }
-  return (
-    <span className={`card ${isRed(card) ? 'red' : ''}`} role="img" aria-label={cardName(card)}>
-      <span className="rank">{RANKS[rankOf(card)]}</span>
-      <span className="suit">{SUIT_SYMBOL[Math.floor(card / 11)]}</span>
-    </span>
+const Face = ({ card }: { card: Card }) =>
+  card === JOKER ? (
+    <CardFace rank="Joker" suit="★" joker label="joker" />
+  ) : (
+    <CardFace rank={RANKS[rankOf(card)]} suit={SUIT_SYMBOL[Math.floor(card / 11)]} red={isRed(card)} label={cardName(card)} />
   )
-}
 
 const trumpLabel = (t: Trump) => (t === NO_TRUMP ? 'No-trump' : `${SUIT_SYMBOL[t]} ${SUIT_NAME[t]}`)
 
-function Scoreboard({ g }: { g: Game }) {
-  const settled = g.high && g.phase !== 'bidding'
+function Contract({ g }: { g: Game }) {
   return (
-    <header className="scoreboard">
-      <div className="team">
-        <span className="label">Us</span>
-        <span className="score">{g.scores[0]}</span>
-      </div>
-      <div className="contract">
-        {settled ? (
-          <>
-            <span>
-              {SEAT_NAME[g.high!.seat]} bid <b>{bidName(g.high!.bid)}</b> for {g.high!.bid.value}
-            </span>
-            {trumpOf(g) !== NO_TRUMP && (
-              <span>
-                Trump: <b>{trumpLabel(trumpOf(g))}</b>
-              </span>
-            )}
-            <span className="muted">
-              Tricks {g.tricks[0]}–{g.tricks[1]}
-            </span>
-          </>
-        ) : (
-          <span>Playing to {RULES.target}</span>
-        )}
-      </div>
-      <div className="team">
-        <span className="label">Them</span>
-        <span className="score">{g.scores[1]}</span>
-      </div>
-    </header>
-  )
-}
-
-function SeatView({ g, seat }: { g: Game; seat: Seat }) {
-  const c = g.calls[seat]
-  const out = g.out === seat
-  const onTurn = g.turn === seat && ['bidding', 'discard', 'play'].includes(g.phase)
-  const count = g.phase === 'discard' && g.turn === seat ? 10 : g.hands[seat].length
-  return (
-    <div className={`seat seat-${seat} ${onTurn ? 'on-turn' : ''} ${out ? 'out' : ''}`}>
-      <span className="name">
-        {SEAT_NAME[seat]}
-        {g.dealer === seat && (
-          <span className="chip" title="Dealer">
-            D
+    <Scoreboard scores={g.scores}>
+      {g.high && g.phase !== 'bidding' ? (
+        <>
+          <span>
+            {SEAT_NAME[g.high.seat]} bid <b>{bidName(g.high.bid)}</b> for {g.high.bid.value}
           </span>
-        )}
-      </span>
-      {seat !== 0 && (
-        <span className="backs" role="img" aria-label={`${count} cards`}>
-          {Array.from({ length: count }, (_, k) => (
-            <span key={k} className="back" />
-          ))}
-        </span>
+          {trumpOf(g) !== NO_TRUMP && (
+            <span>
+              Trump: <b>{trumpLabel(trumpOf(g))}</b>
+            </span>
+          )}
+          <span className="muted">
+            Tricks {g.tricks[0]}–{g.tricks[1]}
+          </span>
+        </>
+      ) : (
+        <span>Playing to {RULES.target}</span>
       )}
-      <span className="call">{out ? 'Sits out' : c ? (c === 'pass' ? 'Pass' : `Bid ${bidName(c)}`) : '\u00a0'}</span>
-    </div>
+    </Scoreboard>
   )
 }
 
-function TableView({ g }: { g: Game }) {
-  const winner = g.phase === 'trickDone' ? g.lastWinner : null
+function Seats({ g }: { g: Game }) {
+  const seats = ([0, 1, 2, 3] as Seat[]).map((s) => {
+    const c = g.calls[s]
+    return {
+      name: SEAT_NAME[s],
+      cards: g.phase === 'discard' && g.turn === s ? 10 : g.hands[s].length,
+      call: c ? (c === 'pass' ? 'Pass' : `Bid ${bidName(c)}`) : '',
+      dealer: g.dealer === s,
+      onTurn: g.turn === s && ['bidding', 'discard', 'play'].includes(g.phase),
+      out: g.out === s,
+    }
+  })
+  const trick = seats.map((_, s) => {
+    const p = g.trick.find((x) => x.seat === s)
+    return p ? <Face card={p.card} /> : null
+  })
   const jokerLed = g.trick.length > 0 && g.trick[0].card === JOKER && trumpOf(g) === NO_TRUMP
   return (
-    <main className={`table ${g.phase === 'bidding' || g.phase === 'discard' ? 'before-play' : ''}`}>
-      <SeatView g={g} seat={2} />
-      <SeatView g={g} seat={1} />
-      <div className="center">
-        {([2, 1, 3, 0] as Seat[]).map((s) => {
-          const p = g.trick.find((x) => x.seat === s)
-          return (
-            <div key={s} className={`slot slot-${s} ${winner === s ? 'won' : ''}`}>
-              {p && <CardFace card={p.card} />}
-            </div>
-          )
-        })}
-        {jokerLed && g.led !== null && (
-          <span className="named">
-            Follow <b>{SUIT_SYMBOL[g.led]}</b>
-          </span>
-        )}
-      </div>
-      <SeatView g={g} seat={3} />
-      <SeatView g={g} seat={0} />
-    </main>
+    <TableView seats={seats} trick={trick} winner={g.phase === 'trickDone' ? g.lastWinner : null} tight={g.phase === 'bidding' || g.phase === 'discard'}>
+      {jokerLed && g.led !== null && (
+        <span className="named">
+          Follow <b>{SUIT_SYMBOL[g.led]}</b>
+        </span>
+      )}
+    </TableView>
   )
 }
 
@@ -299,7 +232,7 @@ function Yours({ g, act }: { g: Game; act: (a: Action) => void }) {
               aria-pressed={discarding ? picked : undefined}
               onClick={() => tap(c)}
             >
-              <CardFace card={c} />
+              <Face card={c} />
             </button>
           )
         })}
@@ -315,7 +248,7 @@ function Bidding({ g, act }: { g: Game; act: (a: Action) => void }) {
     <>
       <p>{g.high ? `Your one bid. Beat ${bidName(g.high.bid)}, or pass.` : 'Your one bid.'}</p>
       <div className="grid">
-        {LEVELS.flatMap((l) =>
+        {LEVELS.filter((l) => DENOMS.some((t) => can(bidOf(l, t).value))).flatMap((l) =>
           DENOMS.map((t) => {
             const b = bidOf(l, t)
             return (
@@ -349,8 +282,6 @@ function Bidding({ g, act }: { g: Game; act: (a: Action) => void }) {
 function Result({ g, act }: { g: Game; act: (a: Action) => void }) {
   const r = g.result!
   const team = teamOf(r.bidder)
-  const plain = (n: number) => String(n).replace('-', '−')
-  const signed = (n: number) => (n < 0 ? `− ${-n}` : `+ ${n}`)
   const swept = r.made && !r.bid.nullo && r.tricks[team] === 10
   return (
     <>
@@ -358,20 +289,7 @@ function Result({ g, act }: { g: Game; act: (a: Action) => void }) {
         <b>{r.made ? 'Made it.' : 'Set!'}</b> {SEAT_NAME[r.bidder]} bid {bidName(r.bid)}, and {team === 0 ? 'your side' : 'their side'} took {r.tricks[team]}.
         {swept && ` A sweep, for ${RULES.sweep} extra.`}
       </p>
-      <table className="sums">
-        <tbody>
-          {(['Us', 'Them'] as const).map((side, k) => (
-            <tr key={side}>
-              <th scope="row">{side}</th>
-              <td>{plain(g.record.scores[k])}</td>
-              <td>{signed(r.points[k])}</td>
-              <td>
-                = <b>{plain(g.scores[k])}</b>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Sums before={g.record.scores} points={r.points} after={g.scores} />
       {g.phase === 'gameOver' && <p className="final">{g.winner === 0 ? 'Your side wins the game!' : 'Their side wins the game.'}</p>}
       <button onClick={() => act({ type: g.phase === 'gameOver' ? 'new' : 'next' })}>{g.phase === 'gameOver' ? 'New game' : 'Next hand'}</button>
     </>
@@ -385,15 +303,4 @@ function waiting(g: Game): string {
   if (g.phase === 'bidding') return `${who} is bidding…`
   if (g.phase === 'discard') return `${who} is putting five cards back…`
   return g.out === 0 ? `You sit out. ${who} is thinking…` : `${who} is thinking…`
-}
-
-function Log({ g }: { g: Game }) {
-  const lines = g.log.slice(-5)
-  return (
-    <footer className="log">
-      {lines.map((l, k) => (
-        <p key={g.log.length - lines.length + k}>{l}</p>
-      ))}
-    </footer>
-  )
 }

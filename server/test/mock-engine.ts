@@ -3,7 +3,7 @@
 // with a fixed number, in the same format.
 
 import { createInterface } from 'node:readline'
-import { type Card, type Rank, type Suit, type Trump, effectiveSuit, isLegal } from '../../app/src/engine/cards.ts'
+import { type Card, type Rank, type Suit, type Trump, effectiveSuit, isLegal } from '../../app/src/pfeffer/engine/cards.ts'
 
 const parse = (w: string): Card[] =>
   w === '-' ? [] : (w.match(/../g) ?? []).map((t) => ({ rank: (t[0] === 'T' ? '10' : t[0]) as Rank, suit: t[1] as Suit }))
